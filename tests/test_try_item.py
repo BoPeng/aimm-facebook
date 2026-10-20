@@ -1,4 +1,4 @@
-"""The Facebook search pages of an item, as try_item and the monitor run them."""
+"""The Facebook search pages of an item, as the engine reads them."""
 
 from __future__ import annotations
 
@@ -6,13 +6,9 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
+from ai_marketplace_monitor.marketplaces.base import SearchPage
 
-from aimm_facebook import (
-    FacebookItemConfig,
-    FacebookMarketplace,
-    FacebookMarketplaceConfig,
-    SearchPage,
-)
+from aimm_facebook import FacebookItemConfig, FacebookMarketplace, FacebookMarketplaceConfig
 from aimm_facebook import marketplace as facebook
 
 
@@ -58,6 +54,7 @@ def test_a_search_keeps_its_radius_until_it_has_read_the_results(
     def marketplace(who: str) -> FacebookMarketplace:
         mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
         mp.page = MagicMock()
+        mp.logged_in = lambda: True  # type: ignore[method-assign]
 
         def set_search_radius(radius: int) -> bool:
             account["radius"] = radius

@@ -38,8 +38,7 @@ password = "p"
 market_type = "http"
 search_region = "usa"
 
-[user.me]
-pushbullet_token = "x"
+[user]
 """
 
 
