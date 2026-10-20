@@ -24,7 +24,7 @@ else:
     import tomli as tomllib
 
 PACKAGE = Path(aimm_facebook.__file__).parent
-PLAYBOOKS = ["AGENT", "marketplace", "region", "router", "translation"]
+PLAYBOOKS = ["AGENT", "item", "marketplace", "region", "router", "translation"]
 
 
 # ------------------------------------------------------------------ the entry point

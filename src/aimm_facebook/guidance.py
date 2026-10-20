@@ -1,14 +1,17 @@
 """What Facebook Marketplace tells the configure chat and the web UI, as plain data.
 
 The marketplace's guidance hooks (``FacebookMarketplace.option_help``, ``playbook``,
-``starter_config``, ``form_schema``, ``item_form_schema``) return what is here.
+``starter_config``, ``form_schema``, ``item_form_schema``, ``configure_tools``) return what is
+here. The configure tools are plain dicts, so that aimm-facebook needs no import of
+aimm-configure, and none of them opens Facebook.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
 from .options import Availability, Category, Condition, DateListed, DeliveryMethod, SortBy
 from .pages import RADIUS_CHOICES
+from .search_url import options_from_url
 
 # the built-in [region.*] sections (Facebook location codes) and [translation.*] sections
 # (Facebook's page labels in other languages)
@@ -134,6 +137,29 @@ def playbook(name: str) -> str:
     if name == "translation":
         text += "\nThe labels aimm looks for: " + ", ".join(f'"{x}"' for x in LABELS) + ".\n"
     return text
+
+
+def _options_from_url(section: Mapping[str, Any], url: str) -> Dict[str, Any]:
+    """The configure tool: the options of a pasted Marketplace URL (``search_url.py``)."""
+    return options_from_url(url)
+
+
+def configure_tools(provider: str) -> List[Dict[str, Any]]:
+    """The tools Facebook adds to the configure chat, as ``<provider>.<name>``."""
+    return [
+        {
+            "name": "options_from_url",
+            "help": (
+                "Reads a Facebook Marketplace search URL the user pasted, without opening "
+                "Facebook: its location code (search_city), search phrase, price range, "
+                "condition, category, date listed, delivery method, availability and sort "
+                "order, as aimm options for an item or the marketplace section, with notes "
+                "on what the URL cannot say (the radius)."
+            ),
+            "args": {"url": "the URL the user pasted (or the text that has it)"},
+            "run": _options_from_url,
+        }
+    ]
 
 
 def _field(key: str, label: str, kind: str = "text", **extra: Any) -> Dict[str, Any]:

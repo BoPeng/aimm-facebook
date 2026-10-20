@@ -12,8 +12,10 @@ out reliably from a city's name, so never guess it: the place lookup (`find_loca
 - If the place lookup fails (Facebook's search did not answer), or the user prefers, ask them to
   open Facebook Marketplace in a browser, set the location (and distance) they want, search
   for anything, and paste the URL of the results page.
-- Extract the code from the pasted URL: the segment after `/marketplace/` and before the next
-  `/` or `?`. Ignore `/search`, `/category/...` and query parameters.
+- Read the pasted URL with `facebook.options_from_url`: it returns the location code and the
+  filters the user set on that page, without opening Facebook. Without the tool, the code is
+  the segment after `/marketplace/` and before the next `/` or `?` (ignore `/search`,
+  `/category/...` and query parameters).
   - `https://www.facebook.com/marketplace/houston/search?query=bike` → `houston`
   - `https://www.facebook.com/marketplace/111979382146893/search/?query=sofa&radius=40` →
     `111979382146893`

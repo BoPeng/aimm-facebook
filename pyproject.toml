@@ -37,12 +37,15 @@ dev = [
   "pytest-playwright>=0.7.0",
   "mypy>=1.10",
   "types-requests",
+  # the integration test of the configure chat tools (tests/test_configure_tools.py)
+  "aimm-configure",
 ]
 
 [tool.uv.sources]
 # develop against the core and aimm-browser in the sibling checkouts
 ai-marketplace-monitor = { path = "../aimm", editable = true }
 aimm-browser = { path = "../aimm-browser", editable = true }
+aimm-configure = { path = "../aimm-configure", editable = true }
 
 [tool.mypy]
 warn_unused_configs = true

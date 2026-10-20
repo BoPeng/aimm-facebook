@@ -58,6 +58,7 @@ from .pages import (
     parse_listing,
     radius_from_label,
 )
+from .search_url import location_code
 from .seller import seller_id_from_url
 from .translation import SECTION, Translator, check_translations, enabled_translations
 
@@ -84,20 +85,6 @@ LOGIN_TWO_FACTOR_TIP = (
 SESSION_FILE = amm_home / "facebook-session.json"
 # seconds between listing pages when checking their status, as between search results
 STATUS_CHECK_DELAY = 5
-
-# the location code in a Marketplace URL: facebook.com/marketplace/<code>/search?...
-_URL_CODE = re.compile(r"facebook\.com/marketplace/([A-Za-z0-9_-]+)", re.IGNORECASE)
-_NOT_A_LOCATION = {
-    "search",
-    "category",
-    "item",
-    "profile",
-    "you",
-    "create",
-    "inbox",
-    "saved",
-    "notifications",
-}
 
 
 class NotLoggedInError(RuntimeError):
@@ -197,6 +184,11 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         return [dict(f) for f in guidance.ITEM_FORM_SCHEMA]
 
     @classmethod
+    def configure_tools(cls: Type["FacebookMarketplace"], provider: str) -> List[Dict[str, Any]]:
+        """``facebook.options_from_url``: the options of a pasted search URL, offline."""
+        return guidance.configure_tools(provider)
+
+    @classmethod
     def find_location(cls: Type["FacebookMarketplace"], place: str) -> List[Dict[str, Any]]:
         """Facebook Marketplace's places for what the user typed, with their location codes."""
         return [
@@ -207,10 +199,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     @classmethod
     def location_from_url(cls: Type["FacebookMarketplace"], text: str) -> str | None:
         """The location code of a Marketplace URL: the segment after /marketplace/."""
-        for match in _URL_CODE.finditer(text):
-            if match.group(1).lower() not in _NOT_A_LOCATION:
-                return match.group(1)
-        return None
+        return location_code(text)
 
     @classmethod
     def seller_id_from_url(cls: Type["FacebookMarketplace"], text: str) -> str:

@@ -49,12 +49,17 @@ several cities (`search_region = "usa"`) and translations of Facebook's page lab
 (`language = "es"`, with `[translation.<language>]` sections) are built in, and can be added
 to.
 
+With [aimm-configure](https://github.com/unitysvc-labs/aimm-configure) installed, the configure
+chat knows these options and has a tool, `facebook.options_from_url`: paste the URL of a
+Marketplace search you set up on Facebook, and it reads the location code, the search phrase,
+the price range and the filters from it, without opening Facebook.
+
 ## Develop
 
 ```bash
 uv venv .venv
 uv pip install -p .venv/bin/python --no-sources -e ../aimm -e ../aimm-browser -e . \
-  pytest pytest-asyncio pytest-playwright mypy types-requests
+  -e ../aimm-configure pytest pytest-asyncio pytest-playwright mypy types-requests
 .venv/bin/python -m pytest
 ```
 
