@@ -12,10 +12,10 @@ from ai_marketplace_monitor.marketplaces import (
     supported_marketplaces,
 )
 from ai_marketplace_monitor.marketplaces.base import Marketplace
-from aimm_browser import BrowserMarketplace, browser_view
+from aimm_browser import BrowserMarketplace, SharedBrowser, browser_view
 
 import aimm_facebook
-from aimm_facebook import FacebookMarketplace, ThreadedSharedBrowser
+from aimm_facebook import FacebookMarketplace
 from aimm_facebook.guidance import BUILT_IN_REGIONS
 
 if sys.version_info >= (3, 11):
@@ -67,7 +67,7 @@ def test_the_engine_makes_it_with_a_name_and_a_logger() -> None:
 
 
 def test_its_resource_and_page() -> None:
-    assert FacebookMarketplace.resources() == (ThreadedSharedBrowser,)
+    assert FacebookMarketplace.resources() == (SharedBrowser,)
     assert FacebookMarketplace.web_pages() == (browser_view,)
     assert section_owners()["translation"] == [FacebookMarketplace]
 

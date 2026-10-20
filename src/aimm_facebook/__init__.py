@@ -1,6 +1,5 @@
 """Facebook Marketplace for AI Marketplace Monitor: searched in aimm-browser's shared Chromium."""
 
-from .browser import ThreadedSharedBrowser
 from .config import FacebookItemConfig, FacebookMarketItemCommonConfig, FacebookMarketplaceConfig
 from .location import FacebookLocations, LocationLookupError, Place
 from .marketplace import SESSION_FILE, FacebookMarketplace, NotLoggedInError
@@ -50,7 +49,6 @@ __all__ = [
     "NotLoggedInError",
     "Place",
     "SortBy",
-    "ThreadedSharedBrowser",
     "Translator",
     "extract_price",
     "listing_state",

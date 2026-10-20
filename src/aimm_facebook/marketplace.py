@@ -12,14 +12,13 @@ to complete it in the browser window, or on the web UI's browser view, for at mo
 ``LOGIN_WAIT_LIMIT`` seconds.
 
 Playwright's objects belong to the thread that made them, so every method that opens pages
-runs on the browser's own thread (``browser.ThreadedSharedBrowser``).
+runs on the browser's own thread (aimm-browser's ``BrowserMarketplace.in_browser``).
 """
 
 import json
 import os
 import re
 import tempfile
-import threading
 import time
 from itertools import repeat
 from logging import Logger
@@ -27,7 +26,6 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Dict,
     List,
     Mapping,
@@ -42,14 +40,12 @@ from urllib.parse import quote, urlparse, urlsplit
 from ai_marketplace_monitor.evaluations import EvaluationRecord
 from ai_marketplace_monitor.listing import Listing
 from ai_marketplace_monitor.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
-from ai_marketplace_monitor.plugins import Resource
 from ai_marketplace_monitor.seller import Seller
 from ai_marketplace_monitor.utils import amm_home, hilight
 from aimm_browser import BrowserMarketplace, browser_view, search_slot
 from currency_converter import CurrencyConverter  # type: ignore
 
 from . import guidance
-from .browser import ThreadedSharedBrowser
 from .config import FacebookItemConfig, FacebookMarketplaceConfig
 from .location import FacebookLocations
 from .options import SORT_BY_PARAM, Availability, Category, DateListed, DeliveryMethod, SortBy
@@ -167,11 +163,6 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         return {"translations": enabled_translations(owned.get(SECTION))}
 
     @classmethod
-    def resources(cls: Type["FacebookMarketplace"]) -> Sequence[Type[Resource]]:
-        """The shared Chromium, on a thread of its own."""
-        return (ThreadedSharedBrowser,)
-
-    @classmethod
     def validate_config(cls: Type["FacebookMarketplace"], config: MarketplaceConfig) -> None:
         """Aimm searches only while logged in: logged-out searches fail unpredictably."""
         if not getattr(config, "username", None) or not getattr(config, "password", None):
@@ -260,14 +251,8 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         logger: Logger | None = None,
         browser: "Browser | BrowserContext | None" = None,
     ) -> None:
-        # the engine makes marketplaces as cls(name, logger); a browser is given only to
-        # use it instead of the shared one (tests, the configure chat)
-        super().__init__(name, browser, logger)
+        super().__init__(name, logger, browser)
         self.translator = Translator()
-        # whether the browser was given, rather than the shared one of the run
-        self.own_browser = browser is not None
-        # set when the engine stops the marketplace, so that a wait for a login ends
-        self.stopping = threading.Event()
 
     @classmethod
     def get_config(cls: Type["FacebookMarketplace"], **kwargs: Any) -> FacebookMarketplaceConfig:
@@ -280,31 +265,6 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     def configure(self: "FacebookMarketplace", config: FacebookMarketplaceConfig) -> None:
         super().configure(config)
         self.translator = config.translator()
-
-    def set_browser(
-        self: "FacebookMarketplace", browser: "Browser | BrowserContext | None" = None
-    ) -> None:
-        super().set_browser(browser)
-        if browser is not None:
-            self.own_browser = True
-
-    def stop(self: "FacebookMarketplace") -> None:
-        self.stopping.set()
-        super().stop()
-
-    def _shared_browser(self: "FacebookMarketplace") -> ThreadedSharedBrowser | None:
-        if self.own_browser or self.resource_pool is None:
-            return None
-        return self.resource_pool.get(ThreadedSharedBrowser)
-
-    def _in_browser(self: "FacebookMarketplace", fn: Callable[..., T], *args: Any) -> T:
-        """Call ``fn`` on the thread of the shared browser (here if the browser was given)."""
-        shared = self._shared_browser()
-        return fn(*args) if shared is None else shared.run(fn, *args)
-
-    def _stopping(self: "FacebookMarketplace") -> bool:
-        shared = self._shared_browser()
-        return self.stopping.is_set() or (shared is not None and shared.stopping.is_set())
 
     # --- the login --------------------------------------------------------------------------
 
@@ -477,7 +437,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
             self.logger.warning(f"""{hilight("[Login]", "fail")} {self.login_hint()}""")
         started = reminded = time.monotonic()
         while not self.logged_in():
-            if self._stopping():
+            if self.is_stopping():
                 raise NotLoggedInError("aimm stopped before the Facebook login finished.")
             if time.monotonic() - started > LOGIN_WAIT_LIMIT:
                 raise NotLoggedInError(
@@ -537,7 +497,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     def prepare_search(self: "FacebookMarketplace") -> None:
         """Log in (or resume the saved session) before the first search."""
-        self._in_browser(self._ready)
+        self.in_browser(self._ready)
 
     def set_search_radius(self: "FacebookMarketplace", radius: int) -> bool:
         """Set the radius saved on the Facebook account to the choice nearest ``radius``.
@@ -656,7 +616,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         return pages
 
     def read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
-        return self._in_browser(self._read_search_page, search)
+        return self.in_browser(self._read_search_page, search)
 
     def _read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
         """Open a search page, with the item's radius, and read the listings it shows.
@@ -696,7 +656,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         ):
             # the same price and title: everything else is taken to be unchanged
             return details, True
-        details = self._in_browser(self._read_listing, post_url)
+        details = self.in_browser(self._read_listing, post_url)
         details.to_cache(post_url, self.store)
         return details, False
 
@@ -722,7 +682,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         self: "FacebookMarketplace", seller_id: str, item_config: FacebookItemConfig | None = None
     ) -> Seller:
         """Open the seller's Marketplace profile and read it."""
-        return self._in_browser(self._read_seller_profile, seller_id)
+        return self.in_browser(self._read_seller_profile, seller_id)
 
     def _read_seller_profile(self: "FacebookMarketplace", seller_id: str) -> Seller:
         page = self._ready()
@@ -742,13 +702,13 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         """
         if self.page is None:
             return 0
-        return self._in_browser(self._check_status, records)
+        return self.in_browser(self._check_status, records)
 
     def _check_status(self: "FacebookMarketplace", records: List[EvaluationRecord]) -> int:
         read = 0
         opened = 0
         for record in records:
-            if self._stopping() or self.page is None:
+            if self.is_stopping() or self.page is None:
                 break
             if opened:
                 time.sleep(STATUS_CHECK_DELAY)

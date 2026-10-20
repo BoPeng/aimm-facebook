@@ -1,7 +1,7 @@
 """With a real Chromium, offline: skipped where Playwright's Chromium cannot be launched.
 
 The engine calls the marketplace from several worker threads; Playwright's sync API works only
-on the thread that started it, so ThreadedSharedBrowser keeps it on one.
+on the thread that started it, so SharedBrowser keeps it on one.
 """
 
 from __future__ import annotations
@@ -11,13 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
+from aimm_browser import SharedBrowser
 from aimm_browser import shared_browser as shared
 
-from aimm_facebook import FacebookMarketplace, ThreadedSharedBrowser
+from aimm_facebook import FacebookMarketplace
 from aimm_facebook.pages import FacebookPage
 
 
-class _Headless(ThreadedSharedBrowser):
+class _Headless(SharedBrowser):
     headless = True
 
 
@@ -71,7 +72,7 @@ def test_the_marketplace_opens_its_page_on_the_browsers_thread(
             return str(page.text_content("p"))
 
         with ThreadPoolExecutor(max_workers=2) as workers:
-            assert list(workers.map(lambda _: m._in_browser(open_blank), range(2))) == [
+            assert list(workers.map(lambda _: m.in_browser(open_blank), range(2))) == [
                 "hello",
                 "hello",
             ]

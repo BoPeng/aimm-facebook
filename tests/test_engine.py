@@ -21,7 +21,7 @@ from ai_marketplace_monitor.testing import DemoAI, DemoChannel, MemoryStore, ins
 from aimm_browser import SharedBrowser
 from aimm_browser import shared_browser as shared
 
-from aimm_facebook import FacebookMarketplace, ThreadedSharedBrowser
+from aimm_facebook import FacebookMarketplace
 from aimm_facebook import marketplace as facebook
 
 FAST: Dict[str, Any] = {
@@ -167,7 +167,7 @@ async def test_a_tenant_searches_facebook_in_the_shared_browser(
 
 
 def test_the_browser_thread_runs_what_it_is_given() -> None:
-    resource = ThreadedSharedBrowser()
+    resource = SharedBrowser()
     here = threading.get_ident()
     there = resource.run(threading.get_ident)
     assert there != here
@@ -179,4 +179,4 @@ def test_the_browser_thread_runs_what_it_is_given() -> None:
 
 def test_a_marketplace_with_its_own_browser_uses_it_here() -> None:
     m = FacebookMarketplace("facebook", browser=MagicMock())
-    assert m.own_browser and m._in_browser(threading.get_ident) == threading.get_ident()
+    assert m.own_browser and m.in_browser(threading.get_ident) == threading.get_ident()
