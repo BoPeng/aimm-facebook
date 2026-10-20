@@ -17,14 +17,49 @@ pip install git+https://github.com/BoPeng/aimm-facebook
 playwright install chromium
 ```
 
+It brings [aimm-browser](https://github.com/unitysvc-labs/aimm-browser), whose shared Chromium
+it searches in.
+
 ## Set up
+
+Set `FACEBOOK_USERNAME` and `FACEBOOK_PASSWORD` in the environment, and add a section to
+`~/.ai-marketplace-monitor/config.toml`:
 
 ```toml
 [marketplace.facebook]
-username = "${FACEBOOK_USERNAME}"
-password = "${FACEBOOK_PASSWORD}"
-search_city = "houston"
+search_city = "houston"   # the code after /marketplace/ in a Marketplace URL
+radius = 40               # in the unit Facebook shows (miles in the US)
+
+[item.bike]
+search_phrases = "road bike"
+max_price = 300
+condition = ["used_like_new", "used_good"]
+date_listed = 7
 ```
+
+Then `aimm run`. aimm logs in, and saves the session in
+`~/.ai-marketplace-monitor/facebook-session.json` (readable only by you), so that a restart
+does not log in again. When Facebook asks for a CAPTCHA or a code, aimm says so in its log and
+waits, up to 30 minutes, for you to finish logging in: in the Chromium window it opened, or on
+the Browser page of aimm's web UI where aimm runs without a screen (e.g. in Docker).
+
+Facebook's own search filters are options of the marketplace and item sections: `condition`,
+`date_listed`, `delivery_method`, `availability`, `category` and `sort_by`. Regions of
+several cities (`search_region = "usa"`) and translations of Facebook's page labels
+(`language = "es"`, with `[translation.<language>]` sections) are built in, and can be added
+to.
+
+## Develop
+
+```bash
+uv venv .venv
+uv pip install -p .venv/bin/python --no-sources -e ../aimm -e ../aimm-browser -e . \
+  pytest pytest-asyncio pytest-playwright mypy types-requests
+.venv/bin/python -m pytest
+```
+
+The tests never reach Facebook: pages are saved copies, rendered offline. Those that need a
+real Chromium are skipped where it cannot be launched.
 
 ## License
 
