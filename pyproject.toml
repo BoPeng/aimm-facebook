@@ -1,6 +1,6 @@
 [project]
 name = "aimm-facebook"
-version = "0.1.1"
+version = "0.1.2"
 description = "Facebook Marketplace for AI Marketplace Monitor, for personal use"
 readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]
@@ -13,8 +13,8 @@ classifiers = [
   "Programming Language :: Python :: 3",
 ]
 dependencies = [
-  "aimm-core>=0.1.0,<1",
-  "aimm-browser>=0.1.0,<1",
+  "aimm-core>=0.1.2,<1",
+  "aimm-browser>=0.1.1,<1",
   "playwright>=1.41.0",
   "CurrencyConverter>=0.18.0",
   "requests>=2.30.0",

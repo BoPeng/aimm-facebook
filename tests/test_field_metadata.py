@@ -16,6 +16,7 @@ from aimm_facebook import (
 # how each option of an item falls back to its marketplace's
 EXPECTED_FALLBACK = {
     "ai": Fallback.NOT_NONE,
+    "notify": Fallback.NOT_NONE,
     "exclude_sellers": Fallback.NOT_NONE,
     "seller_locations": Fallback.NOT_NONE,
     "seller_min_rating": Fallback.NOT_NONE,
