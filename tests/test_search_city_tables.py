@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from ai_marketplace_monitor.config import Config
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.config import Config
+from aimm_core.marketplaces.base import (
     ItemConfig,
     Marketplace,
     MarketplaceConfig,
@@ -116,7 +116,7 @@ class HttpMarketplace(Marketplace):
 
 @pytest.fixture
 def http_type(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ai_marketplace_monitor.marketplaces import supported_marketplaces
+    from aimm_core.marketplaces import supported_marketplaces
 
     monkeypatch.setitem(supported_marketplaces, "http", HttpMarketplace)  # type: ignore[arg-type]
 

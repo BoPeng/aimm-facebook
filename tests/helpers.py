@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, List
 from unittest.mock import MagicMock
 
-from ai_marketplace_monitor.listing import Listing
+from aimm_core.listing import Listing
 
 from aimm_facebook import FacebookItemConfig, FacebookMarketplace, FacebookMarketplaceConfig
 

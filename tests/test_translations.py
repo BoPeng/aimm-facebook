@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from ai_marketplace_monitor.config import Config
+from aimm_core.config import Config
 
 from aimm_facebook import FacebookMarketplaceConfig, Translator
 from aimm_facebook.translation import select_translation

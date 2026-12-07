@@ -6,11 +6,11 @@ from dataclasses import asdict
 from logging import Logger
 from typing import TYPE_CHECKING, Any, List, Tuple, cast
 
-from ai_marketplace_monitor.evaluations import AVAILABLE, PENDING, SOLD
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import hilight
 from aimm_browser import WebPage
+from aimm_core.evaluations import AVAILABLE, PENDING, SOLD
+from aimm_core.listing import Listing
+from aimm_core.seller import Seller
+from aimm_core.utils import hilight
 from rich.pretty import pretty_repr
 
 from .seller import (

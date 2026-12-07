@@ -2,11 +2,11 @@
 
 from dataclasses import fields
 
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.marketplaces.base import (
     MarketItemCommonConfig,
     option_fallbacks,
 )
-from ai_marketplace_monitor.utils import BaseConfig
+from aimm_core.utils import BaseConfig
 
 from aimm_facebook import (
     FacebookItemConfig,

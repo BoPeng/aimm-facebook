@@ -5,14 +5,14 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 import pytest
-from ai_marketplace_monitor.config import load_config_dicts, section_owners
-from ai_marketplace_monitor.marketplaces import (
+from aimm_browser import BrowserMarketplace, SharedBrowser, browser_view
+from aimm_core.config import load_config_dicts, section_owners
+from aimm_core.marketplaces import (
     ENTRY_POINT_GROUP,
     marketplace_type,
     supported_marketplaces,
 )
-from ai_marketplace_monitor.marketplaces.base import Marketplace
-from aimm_browser import BrowserMarketplace, SharedBrowser, browser_view
+from aimm_core.marketplaces.base import Marketplace
 
 import aimm_facebook
 from aimm_facebook import FacebookMarketplace

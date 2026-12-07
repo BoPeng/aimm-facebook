@@ -229,7 +229,7 @@ def test_listing_details_are_retried_after_the_login(monkeypatch: pytest.MonkeyP
 def test_a_marketplace_without_credentials_is_rejected(
     monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
-    from ai_marketplace_monitor.config import Config
+    from aimm_core.config import Config
 
     monkeypatch.delenv(missing)
     sections = {

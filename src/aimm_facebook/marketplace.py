@@ -37,12 +37,12 @@ from typing import (
 )
 from urllib.parse import quote, urlparse, urlsplit
 
-from ai_marketplace_monitor.evaluations import EvaluationRecord
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
-from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import amm_home, hilight
 from aimm_browser import BrowserMarketplace, browser_view, search_slot
+from aimm_core.evaluations import EvaluationRecord
+from aimm_core.listing import Listing
+from aimm_core.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
+from aimm_core.seller import Seller
+from aimm_core.utils import amm_home, hilight
 from currency_converter import CurrencyConverter  # type: ignore
 
 from . import guidance

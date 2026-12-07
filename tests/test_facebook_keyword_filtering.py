@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.listing import Listing
+from aimm_core.listing import Listing
 
 from aimm_facebook import FacebookItemConfig, FacebookMarketplace
 from aimm_facebook.pages import _clean_facebook_description

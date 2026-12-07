@@ -6,7 +6,7 @@ import time
 from typing import Any, Callable
 
 import pytest
-from ai_marketplace_monitor.listing import Listing
+from aimm_core.listing import Listing
 
 import aimm_facebook.pages as facebook_module
 from aimm_facebook import FacebookSearchResultPage, parse_listing

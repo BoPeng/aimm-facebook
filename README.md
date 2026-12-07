@@ -1,6 +1,6 @@
 # aimm-facebook
 
-A Facebook Marketplace plugin for [AI Marketplace Monitor](https://github.com/unitysvc-labs/ai-marketplace-monitor) (aimm).
+A Facebook Marketplace plugin for [AI Marketplace Monitor](https://github.com/BoPeng/aimm-core) (aimm).
 
 **This is a personal project, provided for personal use only.** It is not part of AI
 Marketplace Monitor, not released on PyPI, and not endorsed by or affiliated with Meta.
@@ -23,7 +23,7 @@ it searches in.
 ## Set up
 
 Set `FACEBOOK_USERNAME` and `FACEBOOK_PASSWORD` in the environment, and add a section to
-`~/.ai-marketplace-monitor/config.toml`:
+`~/.aimm/config.toml`:
 
 ```toml
 [marketplace.facebook]
@@ -38,7 +38,7 @@ date_listed = 7
 ```
 
 Then `aimm run`. aimm logs in, and saves the session in
-`~/.ai-marketplace-monitor/facebook-session.json` (readable only by you), so that a restart
+`~/.aimm/facebook-session.json` (readable only by you), so that a restart
 does not log in again. When Facebook asks for a CAPTCHA or a code, aimm says so in its log and
 waits, up to 30 minutes, for you to finish logging in: in the Chromium window it opened, or on
 the Browser page of aimm's web UI where aimm runs without a screen (e.g. in Docker).
@@ -58,7 +58,7 @@ the price range and the filters from it, without opening Facebook.
 
 ```bash
 uv venv .venv
-uv pip install -p .venv/bin/python --no-sources -e ../aimm -e ../aimm-browser -e . \
+uv pip install -p .venv/bin/python --no-sources -e ../aimm-core -e ../aimm-browser -e . \
   -e ../aimm-configure pytest pytest-asyncio pytest-playwright mypy types-requests
 .venv/bin/python -m pytest
 ```

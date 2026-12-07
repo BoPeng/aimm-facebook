@@ -3,7 +3,7 @@
 import re
 from typing import List
 
-from ai_marketplace_monitor.seller import Seller
+from aimm_core.seller import Seller
 
 from .translation import Translator
 

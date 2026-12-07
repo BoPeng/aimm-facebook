@@ -132,7 +132,7 @@ async def test_the_configure_chat_runs_options_from_url(
 ) -> None:
     configure = pytest.importorskip("aimm_configure")
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("AIMM_HOME", str(tmp_path / ".ai-marketplace-monitor"))
+    monkeypatch.setenv("AIMM_HOME", str(tmp_path / ".aimm"))
     path = tmp_path / "config.toml"
     path.write_text(
         textwrap.dedent(

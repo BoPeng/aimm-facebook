@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Any, Dict
 
 import pytest
-from ai_marketplace_monitor.config import Config
-from ai_marketplace_monitor.marketplaces import (
+from aimm_core.config import Config
+from aimm_core.marketplaces import (
     marketplace_class,
     marketplace_type,
     supported_marketplaces,
 )
-from ai_marketplace_monitor.marketplaces.base import Marketplace
+from aimm_core.marketplaces.base import Marketplace
 
 from aimm_facebook import FacebookMarketplace
 

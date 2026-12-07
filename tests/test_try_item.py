@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.marketplaces.base import SearchPage
+from aimm_core.marketplaces.base import SearchPage
 
 from aimm_facebook import FacebookItemConfig, FacebookMarketplace, FacebookMarketplaceConfig
 from aimm_facebook import marketplace as facebook

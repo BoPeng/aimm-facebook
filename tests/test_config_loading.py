@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from ai_marketplace_monitor.config import Config, load_config_dicts
+from aimm_core.config import Config, load_config_dicts
 
 from aimm_facebook import FacebookMarketplace, FacebookMarketplaceConfig
 

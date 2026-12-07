@@ -5,15 +5,15 @@ from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.evaluations import (
+from aimm_core.evaluations import (
     AVAILABLE,
     NOTIFIED,
     PENDING,
     SOLD,
     EvaluationRecord,
 )
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.testing import FakeClock, MemoryStore
+from aimm_core.listing import Listing
+from aimm_core.testing import FakeClock, MemoryStore
 
 from aimm_facebook import Translator
 from aimm_facebook import marketplace as fb

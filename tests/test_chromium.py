@@ -53,7 +53,7 @@ def test_pages_are_read_from_any_worker_thread() -> None:
 def test_the_marketplace_opens_its_page_on_the_browsers_thread(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from ai_marketplace_monitor.plugins import ResourcePool
+    from aimm_core.plugins import ResourcePool
 
     monkeypatch.setattr(FacebookMarketplace, "resources", classmethod(lambda cls: (_Headless,)))
     pool = ResourcePool()

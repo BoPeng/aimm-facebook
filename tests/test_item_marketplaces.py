@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ai_marketplace_monitor.config import Config
-from ai_marketplace_monitor.marketplaces.base import ItemConfig, Marketplace, MarketplaceConfig
+from aimm_core.config import Config
+from aimm_core.marketplaces.base import ItemConfig, Marketplace, MarketplaceConfig
 
 
 class HttpMarketplace(Marketplace):
@@ -43,7 +43,7 @@ search_region = "usa"
 
 
 def test_regions_are_for_facebook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from ai_marketplace_monitor.marketplaces import supported_marketplaces
+    from aimm_core.marketplaces import supported_marketplaces
 
     monkeypatch.setitem(supported_marketplaces, "http", HttpMarketplace)  # type: ignore[arg-type]
     path = tmp_path / "config.toml"

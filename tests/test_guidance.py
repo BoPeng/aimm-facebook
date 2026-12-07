@@ -2,7 +2,7 @@
 
 import dataclasses
 
-from ai_marketplace_monitor.utils import is_sensitive_key
+from aimm_core.utils import is_sensitive_key
 
 from aimm_facebook import FacebookItemConfig, FacebookMarketplace, FacebookMarketplaceConfig
 

@@ -12,13 +12,13 @@ import os
 from dataclasses import dataclass
 from typing import ClassVar, Dict, List
 
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.marketplaces.base import (
     Fallback,
     ItemConfig,
     MarketplaceConfig,
     option,
 )
-from ai_marketplace_monitor.utils import BaseConfig, hilight
+from aimm_core.utils import BaseConfig, hilight
 
 from .options import Availability, Category, Condition, DateListed, DeliveryMethod, SortBy
 from .translation import Translator, select_translation, translator_of

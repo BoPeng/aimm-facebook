@@ -1,7 +1,7 @@
 """Field facts declared as dataclass metadata on the Facebook config classes."""
 
 import pytest
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.marketplaces.base import (
     Fallback,
     location_keys,
     option_fallbacks,

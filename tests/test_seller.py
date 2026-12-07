@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from ai_marketplace_monitor import seller as seller_module
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.store import StoreScope
-from ai_marketplace_monitor.testing import MemoryStore
-from ai_marketplace_monitor.utils import CacheType
+from aimm_core import seller as seller_module
+from aimm_core.listing import Listing
+from aimm_core.store import StoreScope
+from aimm_core.testing import MemoryStore
+from aimm_core.utils import CacheType
 
 from aimm_facebook import Translator
 from aimm_facebook.seller import (
