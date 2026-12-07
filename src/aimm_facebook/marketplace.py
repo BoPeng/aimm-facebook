@@ -45,7 +45,7 @@ from aimm_core.seller import Seller
 from aimm_core.utils import amm_home, hilight
 from currency_converter import CurrencyConverter  # type: ignore
 
-from . import guidance
+from . import guidance, interval
 from .config import FacebookItemConfig, FacebookMarketplaceConfig
 from .location import FacebookLocations
 from .options import SORT_BY_PARAM, Availability, Category, DateListed, DeliveryMethod, SortBy
@@ -169,7 +169,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     @classmethod
     def option_help(cls: Type["FacebookMarketplace"]) -> Mapping[str, Any]:
-        return dict(guidance.OPTION_HELP)
+        return {**guidance.OPTION_HELP, **interval.option_help()}
 
     @classmethod
     def playbook(cls: Type["FacebookMarketplace"], name: str) -> str:
