@@ -55,9 +55,9 @@ the price range and the filters from it, without opening Facebook.
 ## Limiting how often Facebook is searched
 
 Whoever runs aimm can set `AIMM_FACEBOOK_MIN_SEARCH_INTERVAL` (e.g. `30m`) in its environment,
-to keep searching at the pace of a person. The same search then reaches Facebook at most once in
-that time, however it is started and whatever the config file says; in between, aimm gets the
-results of the last search.
+to keep scheduled searches at the pace of a person. A config whose `search_interval` or
+`start_at` would search Facebook more often is then refused. "Search now" is not limited. The configure chat
+(aimm-configure) is told the minimum and cannot set anything shorter.
 
 ## Develop
 

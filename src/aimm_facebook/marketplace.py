@@ -45,9 +45,8 @@ from aimm_core.seller import Seller
 from aimm_core.utils import amm_home, hilight
 from currency_converter import CurrencyConverter  # type: ignore
 
-from . import guidance
+from . import guidance, interval
 from .config import FacebookItemConfig, FacebookMarketplaceConfig
-from .interval import at_most_once_per_interval
 from .location import FacebookLocations
 from .options import SORT_BY_PARAM, Availability, Category, DateListed, DeliveryMethod, SortBy
 from .pages import (
@@ -170,7 +169,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     @classmethod
     def option_help(cls: Type["FacebookMarketplace"]) -> Mapping[str, Any]:
-        return dict(guidance.OPTION_HELP)
+        return {**guidance.OPTION_HELP, **interval.option_help()}
 
     @classmethod
     def playbook(cls: Type["FacebookMarketplace"], name: str) -> str:
@@ -606,13 +605,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         return pages
 
     def read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
-        # the radius is set on the account, so it is not in the URL
-        return at_most_once_per_interval(
-            self.store,
-            (search.url, str(search.radius)),
-            lambda: self.in_browser(self._read_search_page, search),
-            self.logger,
-        )
+        return self.in_browser(self._read_search_page, search)
 
     def _read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
         """Open a search page, with the item's radius, and read the listings it shows.

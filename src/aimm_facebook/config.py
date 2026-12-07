@@ -20,6 +20,7 @@ from aimm_core.marketplaces.base import (
 )
 from aimm_core.utils import BaseConfig, hilight
 
+from .interval import MinSearchInterval
 from .options import Availability, Category, Condition, DateListed, DeliveryMethod, SortBy
 from .translation import Translator, select_translation, translator_of
 
@@ -162,7 +163,7 @@ class FacebookMarketItemCommonConfig(BaseConfig):
 
 @dataclass
 class FacebookMarketplaceConfig(
-    FacebookLocation, MarketplaceConfig, FacebookMarketItemCommonConfig
+    FacebookLocation, MinSearchInterval, MarketplaceConfig, FacebookMarketItemCommonConfig
 ):
     """The options of a [marketplace.*] section of Facebook. None of them is required."""
 
@@ -215,5 +216,7 @@ class FacebookMarketplaceConfig(
 
 
 @dataclass
-class FacebookItemConfig(FacebookLocation, ItemConfig, FacebookMarketItemCommonConfig):
+class FacebookItemConfig(
+    FacebookLocation, MinSearchInterval, ItemConfig, FacebookMarketItemCommonConfig
+):
     pass

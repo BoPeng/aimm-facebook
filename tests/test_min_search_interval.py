@@ -1,105 +1,137 @@
-"""A host can set a floor on how often a search reaches Facebook
-(AIMM_FACEBOOK_MIN_SEARCH_INTERVAL)."""
+"""A host can set the shortest interval of scheduled Facebook searches (AIMM_FACEBOOK_MIN_SEARCH_INTERVAL)."""
 
-from typing import Any, List
+from pathlib import Path
 
 import pytest
-from aimm_core.listing import Listing
-from aimm_core.marketplaces.base import SearchPage
-from aimm_core.testing import FakeClock, MemoryStore
-
-from aimm_facebook import FacebookMarketplace
-
-from .helpers import marketplace
+from aimm_core.config import Config
+from aimm_core.testing import install_demo_providers
 
 VARIABLE = "AIMM_FACEBOOK_MIN_SEARCH_INTERVAL"
-LISTING = Listing(
-    marketplace="facebook",
-    name="",
-    id="1",
-    title="bike",
-    image="",
-    price="$10",
-    post_url="https://www.facebook.com/marketplace/item/1/",
-    location="Houston, TX",
-    seller="",
-    condition="",
-    description="",
-)
 
 
-def _page(radius: int = 20) -> SearchPage:
-    return SearchPage(
-        city="houston",
-        city_name="Houston",
-        radius=radius,
-        phrase="bike",
-        url="https://www.facebook.com/marketplace/houston/search?query=bike",
+USER = '[notification.phone]\ntype = "demo"\ndemo_token = "t"\n[user]\ndemo_chat = "x"\n'
+
+
+@pytest.fixture(autouse=True)
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    install_demo_providers(monkeypatch)
+
+
+def load(tmp_path: Path, market: str = "", item: str = ""):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f'[marketplace.facebook]\nsearch_city = "houston"\n{market}\n[item.bike]\nsearch_phrases = "bike"\n{item}\n{USER}',
+        encoding="utf-8",
     )
+    return Config([path])
 
 
-def _searching() -> tuple:
-    mp: FacebookMarketplace = marketplace()
-    store = MemoryStore()
-    store.clock = FakeClock()
-    mp.store = store.shared
-    opened: List[Any] = []
-
-    def read(search: SearchPage) -> List[Listing]:
-        opened.append(search)
-        return [LISTING]
-
-    mp._read_search_page = read  # type: ignore[method-assign]
-    mp.in_browser = lambda fn, *args: fn(*args)  # type: ignore[method-assign]
-    return mp, store.clock, opened
+@pytest.mark.parametrize("value", [None, "", "0"])
+def test_there_is_no_minimum_unless_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv(VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(VARIABLE, value)
+    load(tmp_path, item='search_interval = "1m"')
+    load(tmp_path, market='start_at = "*:*:00"')
 
 
-def test_every_search_reaches_facebook_without_a_floor(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(VARIABLE, raising=False)
-    mp, _, opened = _searching()
-    mp.read_search_page(_page())
-    mp.read_search_page(_page())
-    assert len(opened) == 2
-
-
-def test_a_search_within_the_floor_gets_the_last_results(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("where", ["market", "item"])
+def test_a_shorter_search_interval_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
     monkeypatch.setenv(VARIABLE, "30m")
-    mp, clock, opened = _searching()
-    assert mp.read_search_page(_page()) == [LISTING]
-    clock.advance(29 * 60)
-    assert mp.read_search_page(_page()) == [LISTING]
-    assert len(opened) == 1
-    clock.advance(2 * 60)
-    mp.read_search_page(_page())
-    assert len(opened) == 2
+    with pytest.raises(
+        ValueError, match=f"search_interval must be at least 30 minutes.*{VARIABLE}"
+    ):
+        load(tmp_path, **{where: 'search_interval = "5m"'})
 
 
-def test_another_radius_is_another_search(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_minimum_and_longer_are_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv(VARIABLE, "30m")
-    mp, _, opened = _searching()
-    mp.read_search_page(_page(20))
-    mp.read_search_page(_page(50))
-    assert len(opened) == 2
+    load(tmp_path, item='search_interval = "30m"')
+    config = load(tmp_path, market='search_interval = "2h"')
+    assert config.marketplace["facebook"].search_interval == 7200
 
 
-def test_a_failed_search_counts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(VARIABLE, "1800")
-    mp, _, opened = _searching()
-
-    def fail(search: SearchPage) -> List[Listing]:
-        opened.append(search)
-        raise OSError("page did not load")
-
-    mp._read_search_page = fail  # type: ignore[method-assign]
-    with pytest.raises(OSError):
-        mp.read_search_page(_page())
-    assert mp.read_search_page(_page()) == []
-    assert len(opened) == 1
+@pytest.mark.parametrize(
+    "start_at", ['"*:*:00"', '"*:*:30"', '["10:00", "10:05"]', '["23:58", "00:01"]']
+)
+def test_start_at_times_closer_than_the_minimum_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start_at: str
+) -> None:
+    monkeypatch.setenv(VARIABLE, "30m")
+    with pytest.raises(ValueError, match=f"start_at.*at least 30 minutes apart.*{VARIABLE}"):
+        load(tmp_path, item=f"start_at = {start_at}")
 
 
-def test_a_floor_that_is_not_a_time_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("start_at", ['"10:00"', '"*:00"', '["09:00", "18:30"]'])
+def test_start_at_times_far_enough_apart_are_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start_at: str
+) -> None:
+    monkeypatch.setenv(VARIABLE, "30m")
+    load(tmp_path, item=f"start_at = {start_at}")
+
+
+def test_a_minimum_above_the_default_interval_becomes_the_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(VARIABLE, "2h")
+    config = load(tmp_path)
+    assert config.marketplace["facebook"].search_interval == 7200
+    assert config.item["bike"].search_interval is None
+
+
+def test_a_minimum_that_is_not_a_time_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv(VARIABLE, "often")
-    mp, _, opened = _searching()
     with pytest.raises(ValueError, match=VARIABLE):
-        mp.read_search_page(_page())
-    assert opened == []
+        load(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "values, message",
+    [
+        ({"search_interval": "5m"}, "search_interval must be at least 30 minutes"),
+        ({"start_at": ["*:*:00"]}, "start_at times must be at least 30 minutes apart"),
+    ],
+)
+def test_the_configure_chat_cannot_set_a_shorter_interval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, values: dict, message: str
+) -> None:
+    configure = pytest.importorskip("aimm_configure")
+    monkeypatch.setenv(VARIABLE, "30m")
+    text = f'[marketplace.facebook]\nsearch_city = "houston"\n\n[item.bike]\nsearch_phrases = "bike"\n\n{USER}'
+    path = tmp_path / "config.toml"
+    path.write_text(text, encoding="utf-8")
+    tools = configure.ConfigTools(path)
+    result = tools.update_section("item.bike", values)
+    assert message in str(result)
+    assert VARIABLE in str(result)
+    assert tools.unsaved() is None
+    assert path.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("kind", ["item", "marketplace"])
+def test_the_configure_chat_is_told_the_minimum(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    configure = pytest.importorskip("aimm_configure")
+    path = tmp_path / "config.toml"
+    path.write_text(f'[marketplace.facebook]\nsearch_city = "houston"\n\n{USER}', encoding="utf-8")
+
+    def help_texts() -> dict:
+        fields = configure.ConfigTools(path).guide(kind)["options"]
+        return {x["name"]: x.get("help", "") for x in fields}
+
+    monkeypatch.delenv(VARIABLE, raising=False)
+    assert VARIABLE not in str(help_texts())
+    monkeypatch.setenv(VARIABLE, "30m")
+    for option in ("search_interval", "start_at"):
+        assert "Facebook: at least 30 minutes" in help_texts()[option]
