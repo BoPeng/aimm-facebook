@@ -47,6 +47,7 @@ from currency_converter import CurrencyConverter  # type: ignore
 
 from . import guidance
 from .config import FacebookItemConfig, FacebookMarketplaceConfig
+from .interval import at_most_once_per_interval
 from .location import FacebookLocations
 from .options import SORT_BY_PARAM, Availability, Category, DateListed, DeliveryMethod, SortBy
 from .pages import (
@@ -605,7 +606,13 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         return pages
 
     def read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
-        return self.in_browser(self._read_search_page, search)
+        # the radius is set on the account, so it is not in the URL
+        return at_most_once_per_interval(
+            self.store,
+            (search.url, str(search.radius)),
+            lambda: self.in_browser(self._read_search_page, search),
+            self.logger,
+        )
 
     def _read_search_page(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
         """Open a search page, with the item's radius, and read the listings it shows.
