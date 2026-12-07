@@ -6,7 +6,7 @@ Facebook search URLs, and reads Facebook's pages (``pages.py``) in the shared Ch
 aimm-browser, logged in with the user's Facebook account (``username`` and ``password``, or
 ``FACEBOOK_USERNAME`` and ``FACEBOOK_PASSWORD``).
 
-The login is saved (``SESSION_FILE``), so that a restart does not log in again: Facebook asks
+The login is saved (``session_file``), so that a restart does not log in again: Facebook asks
 for a CAPTCHA or to approve each new login. When Facebook asks for one, aimm waits for the user
 to complete it in the browser window, or on the web UI's browser view, for at most
 ``LOGIN_WAIT_LIMIT`` seconds.
@@ -42,7 +42,7 @@ from aimm_core.evaluations import EvaluationRecord
 from aimm_core.listing import Listing
 from aimm_core.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
 from aimm_core.seller import Seller
-from aimm_core.utils import amm_home, hilight
+from aimm_core.utils import account_file, hilight
 from currency_converter import CurrencyConverter  # type: ignore
 
 from . import guidance, interval
@@ -82,7 +82,14 @@ LOGIN_TWO_FACTOR_TIP = (
 )
 # the browser state of the last login, so that a restart does not log in again. It is a live
 # session, readable only by the user, like the password in the config.
-SESSION_FILE = amm_home / "facebook-session.json"
+SESSION_FILE: "Path | None" = None  # set to keep the session elsewhere (tests)
+
+
+def session_file() -> Path:
+    """Where the account's Facebook login is saved."""
+    return SESSION_FILE or account_file("facebook-session.json")
+
+
 # seconds between listing pages when checking their status, as between search results
 STATUS_CHECK_DELAY = 5
 
@@ -344,13 +351,13 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     def saved_session(self: "FacebookMarketplace") -> "StorageState | None":
         """The browser state saved by the last login with this account."""
         try:
-            saved = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+            saved = json.loads(session_file().read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
         except (OSError, ValueError) as e:
             if self.logger:
                 self.logger.warning(
-                    f"""{hilight("[Login]", "fail")} The saved Facebook session {SESSION_FILE} cannot be read ({e}), logging in again."""
+                    f"""{hilight("[Login]", "fail")} The saved Facebook session {session_file()} cannot be read ({e}), logging in again."""
                 )
             self.discard_session()
             return None
@@ -373,12 +380,12 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         tmp = None
         try:
             state = self.page.context.storage_state()
-            SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+            session_file().parent.mkdir(parents=True, exist_ok=True)
             # a new file of a unique name, created with mode 0600, never one planted there
-            fd, tmp = tempfile.mkstemp(dir=SESSION_FILE.parent, prefix=SESSION_FILE.name)
+            fd, tmp = tempfile.mkstemp(dir=session_file().parent, prefix=session_file().name)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump({"username": self.config.username, "storage_state": state}, f)
-            os.replace(tmp, SESSION_FILE)  # another aimm never reads half a file
+            os.replace(tmp, session_file())  # another aimm never reads half a file
         except Exception as e:
             if tmp is not None:
                 try:
@@ -392,7 +399,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     def discard_session(self: "FacebookMarketplace") -> None:
         try:
-            SESSION_FILE.unlink(missing_ok=True)
+            session_file().unlink(missing_ok=True)
         except OSError:
             pass
 
