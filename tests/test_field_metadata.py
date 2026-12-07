@@ -1,7 +1,7 @@
 """Field facts declared as dataclass metadata on the Facebook config classes."""
 
 import pytest
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.marketplaces.base import (
     Fallback,
     location_keys,
     option_fallbacks,
@@ -13,7 +13,7 @@ from aimm_facebook import (
     FacebookMarketplaceConfig,
 )
 
-# the rule table that lived in marketplace.py before the facts moved onto the fields
+# how each option of an item falls back to its marketplace's
 EXPECTED_FALLBACK = {
     "ai": Fallback.NOT_NONE,
     "exclude_sellers": Fallback.NOT_NONE,
@@ -22,7 +22,6 @@ EXPECTED_FALLBACK = {
     "prompt": Fallback.NOT_NONE,
     "extra_prompt": Fallback.NOT_NONE,
     "rating_prompt": Fallback.NOT_NONE,
-    "notify": Fallback.TRUTHY,
     "search_city": Fallback.TRUTHY,
     "city_name": Fallback.TRUTHY,
     "radius": Fallback.TRUTHY,

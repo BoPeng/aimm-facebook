@@ -1,16 +1,12 @@
-"""Waiting for the Facebook login to finish."""
+"""Waiting for the Facebook login to finish: with a hint, and for a bounded time."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, List
 
 import pytest
-from ai_marketplace_monitor.control import control
 
-from aimm_facebook import (
-    FacebookMarketplace,
-    FacebookMarketplaceConfig,
-)
+from aimm_facebook import FacebookMarketplace, FacebookMarketplaceConfig, NotLoggedInError
 from aimm_facebook import marketplace as facebook
 
 LOGIN_URL = "https://www.facebook.com/login/device-based/regular/login/?login_attempt=1"
@@ -35,29 +31,35 @@ class FakePage:
         self.context = FakeContext()
         self.polls = 0
         self.polls_to_login = polls_to_login
-        self.waiting_seen: List[bool] = []
 
     def wait_for_timeout(self, ms: float) -> None:
         self.polls += 1
-        self.waiting_seen.append(control.waiting_for_login)
         if self.polls >= self.polls_to_login:
             self.url = MARKETPLACE_URL
             self.context.logged_in = True
 
 
-@pytest.fixture(autouse=True)
-def fresh_control() -> Iterator[None]:
-    control.resume()
-    control.consume_stop_request()
-    control.waiting_for_login = False
-    yield
-    control.resume()
-    control.consume_stop_request()
-    control.waiting_for_login = False
+class Logger:
+    """Collects the warnings."""
+
+    def __init__(self) -> None:
+        self.warnings: List[str] = []
+
+    def warning(self, message: str, **kwargs: Any) -> None:
+        self.warnings.append(message)
+
+    def info(self, message: str, **kwargs: Any) -> None:
+        pass
+
+    def debug(self, message: str, **kwargs: Any) -> None:
+        pass
+
+    def error(self, message: str, **kwargs: Any) -> None:
+        pass
 
 
 def _marketplace(page: FakePage) -> FacebookMarketplace:
-    marketplace = FacebookMarketplace("facebook", None)
+    marketplace = FacebookMarketplace("facebook")
     marketplace.config = FacebookMarketplaceConfig(
         name="facebook", username="user@example.com", password="test-password"
     )
@@ -69,22 +71,13 @@ def test_wait_for_login_waits_until_facebook_has_logged_in(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(facebook, "LOGIN_REMINDER_EVERY", 0)  # remind on every check
-    reminders: List[str] = []
-
-    class Logger:
-        def warning(self, message: str, **kwargs: Any) -> None:
-            reminders.append(message)
-
-        def info(self, message: str, **kwargs: Any) -> None:
-            pass
-
     page = FakePage(polls_to_login=3)
     marketplace = _marketplace(page)
-    marketplace.logger = Logger()  # type: ignore[assignment]
+    logger = Logger()
+    marketplace.logger = logger  # type: ignore[assignment]
     marketplace.wait_for_login()
     assert page.polls == 3
-    assert page.waiting_seen == [True, True, True]  # the web UI shows "waiting for login"
-    assert control.waiting_for_login is False
+    reminders = logger.warnings
     assert len(reminders) >= 2 and "CAPTCHA" in reminders[0]
     # the first message says where to log in; reminders add the two-factor tip
     assert "two-factor" not in reminders[0]
@@ -94,8 +87,8 @@ def test_wait_for_login_waits_until_facebook_has_logged_in(
 @pytest.mark.parametrize(
     "docker, where",
     [
-        ("1", "Click Open browser in the web UI"),
-        (None, "in the browser window aimm opened"),
+        ("1", "Complete it on the Browser page of aimm's web UI (/browser)"),
+        (None, "in the browser window aimm opened, or on the Browser page"),
     ],
 )
 def test_the_login_hint_says_where_to_finish_logging_in(
@@ -105,19 +98,45 @@ def test_the_login_hint_says_where_to_finish_logging_in(
         monkeypatch.setenv("AIMM_DOCKER", docker)
     else:
         monkeypatch.delenv("AIMM_DOCKER", raising=False)
-    hints: List[str] = []
-
-    class HintPage(FakePage):
-        def wait_for_timeout(self, ms: float) -> None:
-            hints.append(control.status()["login_hint"])
-            super().wait_for_timeout(ms)
-
-    page = HintPage(polls_to_login=2)
-    marketplace = _marketplace(page)
+    marketplace = _marketplace(FakePage(polls_to_login=2))
+    logger = Logger()
+    marketplace.logger = logger  # type: ignore[assignment]
     marketplace.wait_for_login()
-    assert where in hints[0] and "CAPTCHA" in hints[0]
-    assert "two-factor" not in hints[0]  # only once the login takes long
-    assert control.status()["login_hint"] == ""  # only while waiting
+    assert len(logger.warnings) == 1
+    assert where in logger.warnings[0] and "CAPTCHA" in logger.warnings[0]
+    assert "waits 30 minutes" in logger.warnings[0]
+    assert "two-factor" not in logger.warnings[0]  # only once the login takes long
+
+
+def test_the_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(facebook, "LOGIN_WAIT_LIMIT", 0)
+    page = FakePage(polls_to_login=1000)
+    with pytest.raises(NotLoggedInError, match="did not finish"):
+        _marketplace(page).wait_for_login()
+    assert page.polls <= 1
+
+
+def test_the_wait_ends_when_aimm_stops() -> None:
+    page = FakePage(polls_to_login=1000)
+    marketplace = _marketplace(page)
+
+    class StoppingPage(FakePage):
+        def wait_for_timeout(self, ms: float) -> None:
+            super().wait_for_timeout(ms)
+            marketplace.stop()  # the engine stops while aimm waits
+
+    marketplace.page = StoppingPage(polls_to_login=1000)  # type: ignore[assignment]
+    with pytest.raises(NotLoggedInError, match="stopped"):
+        marketplace.wait_for_login()
+
+
+def test_a_passive_marketplace_never_waits() -> None:
+    marketplace = _marketplace(FakePage())
+    marketplace.passive = True
+    with pytest.raises(NotLoggedInError, match="not logged in"):
+        marketplace.wait_for_login()
+    with pytest.raises(NotLoggedInError):
+        marketplace.login()
 
 
 def test_a_logged_in_page_does_not_wait() -> None:
@@ -182,17 +201,24 @@ def test_login_waits_for_the_login(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_listing_details_are_retried_after_the_login(monkeypatch: pytest.MonkeyPatch) -> None:
     class Details:
-        def to_cache(self, post_url: str) -> None:
+        def to_cache(self, post_url: str, store: Any) -> None:
             pass
 
     details = Details()
     results: List[Any] = [None, details]  # the first attempt lands on the login page
     visited: List[str] = []
-    page = FakePage()
+    page = FakePage(url=MARKETPLACE_URL)
+    page.context.logged_in = True
     marketplace = _marketplace(page)
-    monkeypatch.setattr(facebook.Listing, "from_cache", lambda post_url: None)
+
+    def goto_url(url: str) -> None:
+        if not visited:  # Facebook logged aimm out: the listing lands on the login page
+            page.url, page.context.logged_in, page.polls = LOGIN_URL, False, 0
+        visited.append(url)
+
+    monkeypatch.setattr(facebook.Listing, "from_cache", lambda post_url, store: None)
     monkeypatch.setattr(facebook, "parse_listing", lambda *args: results.pop(0))
-    monkeypatch.setattr(marketplace, "goto_url", visited.append)
+    monkeypatch.setattr(marketplace, "goto_url", goto_url)
     url = "https://www.facebook.com/marketplace/item/1/"
     item_config: Any = type("Item", (), {"name": "ipad"})()
     assert marketplace.get_listing_details(url, item_config) == (details, False)
@@ -203,13 +229,13 @@ def test_listing_details_are_retried_after_the_login(monkeypatch: pytest.MonkeyP
 def test_a_marketplace_without_credentials_is_rejected(
     monkeypatch: pytest.MonkeyPatch, missing: str
 ) -> None:
-    from ai_marketplace_monitor.config import Config
+    from aimm_core.config import Config
 
     monkeypatch.delenv(missing)
     sections = {
         "marketplace": {"facebook": {"search_city": "houston"}},
         "item": {"ipad": {"search_phrases": "ipad"}},
-        "user": {"me": {"email": "me@example.com"}},
+        "user": {},
     }
     with pytest.raises(ValueError, match="searches only while logged in"):
         Config.from_dicts({}, sections)
@@ -219,44 +245,13 @@ def test_a_marketplace_without_credentials_is_rejected(
     Config.from_dicts({}, sections, partial=True)
 
 
-def test_login_wait_time_is_deprecated(monkeypatch: pytest.MonkeyPatch) -> None:
-    warnings: List[str] = []
-
-    class Logger:
-        def warning(self, message: str, **kwargs: Any) -> None:
-            warnings.append(message)
-
-        def debug(self, message: str) -> None:
-            pass
-
-    marketplace = _marketplace(FakePage(url=MARKETPLACE_URL))
-    marketplace.config.login_wait_time = 120
-    marketplace.logger = Logger()  # type: ignore[assignment]
-    monkeypatch.setattr(marketplace, "create_page", lambda swap_proxy: marketplace.page)
-    monkeypatch.setattr(marketplace, "goto_url", lambda url: None)
-    monkeypatch.setattr(marketplace, "wait_for_login", lambda: None)
-    monkeypatch.setattr(facebook.time, "sleep", lambda seconds: None)
-    page: Any = marketplace.page
-    page.wait_for_selector = lambda selector: None
-    page.keyboard = type("Keyboard", (), {"press": lambda self, key: None})()
-    page.get_by_role = lambda role, name: type("B", (), {"is_visible": lambda self: False})()
-    marketplace.browser = object()  # type: ignore[assignment]
-    marketplace.login()
-    assert any("login_wait_time is deprecated and ignored" in w for w in warnings)
-
-
-def test_the_login_banner_adds_the_two_factor_tip_once_the_login_takes_long(
+def test_the_reminder_adds_the_two_factor_tip_once_the_login_takes_long(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(facebook, "LOGIN_REMINDER_EVERY", 0)  # remind on every check
-    hints: List[str] = []
-
-    class HintPage(FakePage):
-        def wait_for_timeout(self, ms: float) -> None:
-            hints.append(control.status()["login_hint"])
-            super().wait_for_timeout(ms)
-
-    _marketplace(HintPage(polls_to_login=3)).wait_for_login()
-    assert "two-factor" not in hints[0]
-    assert "two-factor authentication" in hints[-1]
-    assert control.status()["login_hint"] == ""
+    marketplace = _marketplace(FakePage(polls_to_login=3))
+    logger = Logger()
+    marketplace.logger = logger  # type: ignore[assignment]
+    marketplace.wait_for_login()
+    assert "two-factor" not in logger.warnings[0]
+    assert "two-factor authentication" in logger.warnings[-1]

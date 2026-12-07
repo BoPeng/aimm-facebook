@@ -1,18 +1,16 @@
-"""Fixtures for all tests."""
+"""Fixtures for all tests: nothing reaches Facebook, the user's session or their monitor."""
 
-import shutil
-import tempfile
 from pathlib import Path
-from typing import Generator, List
+from typing import Any, Callable, List
 
 import pytest
-from ai_marketplace_monitor import shared_browser
-from diskcache import Cache  # type: ignore
+from aimm_browser import shared_browser
 
 from aimm_facebook import marketplace as facebook
 
 # the pytest-playwright fixtures that launch a browser
-BROWSER_FIXTURES = {"playwright", "browser", "context", "page", "new_context"}
+BROWSER_FIXTURES = {"playwright", "browser", "context", "page", "new_context", "open_saved"}
+HERE = Path(__file__).parent
 
 
 def _chromium_missing() -> str:
@@ -50,6 +48,26 @@ def pytest_collection_modifyitems(config: pytest.Config, items: List[pytest.Item
             item.add_marker(pytest.mark.skip(reason=reason))
 
 
+@pytest.fixture
+def open_saved(new_context: Any) -> Callable[[str], Any]:
+    """Open a saved Facebook page of tests/ in Chromium, offline: no request leaves the file."""
+
+    def open_page(filename: str) -> Any:
+        context = new_context(java_script_enabled=False)
+        context.route(
+            "**/*",
+            lambda route: (
+                route.continue_() if route.request.url.startswith("file:") else route.abort()
+            ),
+        )
+        page = context.new_page()
+        page.goto(f"file://{HERE / filename}")
+        page.wait_for_load_state("domcontentloaded")
+        return page
+
+    return open_page
+
+
 @pytest.fixture(autouse=True)
 def facebook_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     """Aimm requires Facebook credentials; test configs read these unless they set their own."""
@@ -74,10 +92,12 @@ def browser_endpoint_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
     return path
 
 
-@pytest.fixture
-def temp_cache() -> Generator[Cache, None, None]:
-    temp_dir = tempfile.mkdtemp()
-    cache = Cache(temp_dir)
-    yield cache
-    cache.close()
-    shutil.rmtree(temp_dir)
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test talks to Facebook: requests' sessions refuse to send anything."""
+    import requests
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a test tried to reach the network")
+
+    monkeypatch.setattr(requests.Session, "request", refuse)

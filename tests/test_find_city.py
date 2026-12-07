@@ -1,32 +1,21 @@
-"""find_city: Facebook Marketplace's location code for a place, without a browser (#441)."""
+"""find_location: Facebook Marketplace's location code for a place, without a browser."""
 
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any, Dict, List
 from urllib.parse import parse_qs
 
 import pytest
 
-if sys.version_info >= (3, 11):
-    import tomllib
-else:  # pragma: no cover
-    import tomli as tomllib
-
-
-from ai_marketplace_monitor.configure.tools import ToolExecutor
-
-from aimm_facebook import configure_hooks
+from aimm_facebook import FacebookMarketplace
+from aimm_facebook import marketplace as facebook
 from aimm_facebook.location import (
     FacebookLocations,
     LocationLookupError,
     Place,
     expand_state,
 )
-from tests.configure_util import ONE_ITEM, make_ws
-from tests.configure_util import run_in_fresh_loop as _run
 
 # the answers Facebook gave on 2026-10-10 (shortened)
 PLACES = {
@@ -191,59 +180,52 @@ def test_graphql_errors_are_reported_with_facebooks_message(answer: str, message
         FacebookLocations(Answering()).find("92101")  # type: ignore[arg-type]
 
 
-# --- the chat tool
-def _tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, place: str, fake: FakeFacebook) -> Any:
-    monkeypatch.setattr(configure_hooks, "FacebookLocations", lambda: FacebookLocations(fake))  # type: ignore[arg-type]
-
-    async def scenario() -> Any:
-        ws = await make_ws(tmp_path, ONE_ITEM)
-        ex = ToolExecutor(ws)
-        ex.guides_read.add("marketplace")
-        out = await ex.call("find_city", {"place": place})
-        saved = None
-        if out.get("ok"):
-            code = out["places"][-1]["facebook"]
-            saved = await ex.call(
-                "section_update",
-                {
-                    "section_type": "marketplace",
-                    "name": "facebook",
-                    "values": json.dumps(
-                        {"search_city": [code], "city_name": [out["places"][-1]["place"]]}
-                    ),
-                },
-            )
-        return ws, out, saved
-
-    return _run(scenario)
-
-
-def test_find_city_lists_the_places_for_the_user_to_choose(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+# --- the configure chat's hooks
+def test_find_location_lists_the_places_for_the_user_to_choose(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    ws, out, saved = _tool(tmp_path, monkeypatch, "Los Angeles, TX", FakeFacebook())
-    assert out["ok"] and [p["facebook"] for p in out["places"]] == [
-        "113623475314526",
-        "487995858630733",
+    monkeypatch.setattr(facebook, "FacebookLocations", lambda: FacebookLocations(FakeFacebook()))  # type: ignore[arg-type]
+    assert FacebookMarketplace.find_location("Los Angeles, TX") == [
+        {
+            "place": "Los Angeles Subdivision, Texas",
+            "detail": "City",
+            "search_city": "113623475314526",
+        },
+        {
+            "place": "Los Angeles, La Salle County, Texas",
+            "detail": "City",
+            "search_city": "487995858630733",
+        },
     ]
-    assert out["places"][1]["place"] == "Los Angeles, La Salle County, Texas"
-    assert {"113623475314526", "487995858630733"} <= ws.found_locations["facebook"]
-    assert saved["ok"], saved  # the guard against made-up codes accepts a found code
+    assert FacebookMarketplace.find_location("Nowhereville") == []
+    assert FacebookMarketplace.strict_locations  # never a code the AI guessed
 
 
-def test_find_city_without_a_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _, out, _ = _tool(tmp_path, monkeypatch, "Nowhereville", FakeFacebook())
-    assert not out["ok"] and "found no place" in out["errors"][0]
-
-
-def test_find_city_when_facebook_does_not_answer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _, out, _ = _tool(tmp_path, monkeypatch, "92101", FakeFacebook(broken=True))
-    assert not out["ok"] and "Facebook Marketplace's location search did not answer" in (
-        out["errors"][0]
+def test_find_location_when_facebook_does_not_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        facebook, "FacebookLocations", lambda: FacebookLocations(FakeFacebook(broken=True))  # type: ignore[arg-type]
     )
-    assert "URL of a search" in out["errors"][0]
+    with pytest.raises(RuntimeError, match="Couldn't be Processed"):
+        FacebookMarketplace.find_location("92101")
+
+
+@pytest.mark.parametrize(
+    "text, code",
+    [
+        ("https://www.facebook.com/marketplace/houston/search?query=bike", "houston"),
+        (
+            "https://www.facebook.com/marketplace/111979382146893/search/?query=sofa",
+            "111979382146893",
+        ),
+        ("see https://m.facebook.com/marketplace/bogota/search?query=iphone", "bogota"),
+        ("https://www.facebook.com/marketplace/search?query=bike", None),
+        ("https://www.facebook.com/marketplace/item/123/", None),
+        ("https://www.facebook.com/marketplace/", None),
+        ("houston", None),
+    ],
+)
+def test_the_location_code_of_a_pasted_url(text: str, code: str | None) -> None:
+    assert FacebookMarketplace.location_from_url(text) == code
 
 
 def test_the_request_is_a_form_post() -> None:
@@ -253,118 +235,6 @@ def test_the_request_is_a_form_post() -> None:
     fields = fake.posts[0]
     assert set(fields) >= {"lsd", "doc_id", "variables", "fb_api_req_friendly_name"}
     assert parse_qs(f"doc_id={fields['doc_id']}")["doc_id"] == ["9660140454040174"]
-
-
-# --- whole conversations: the user names a place, aimm saves its code
-def _converse(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    steps: List[Any],
-    answers: List[str],
-    fake: Any = None,
-) -> Any:
-    from ai_marketplace_monitor.configure.agent import run_agent
-
-    from tests.configure_util import FakeModel
-
-    if fake is not None:
-        monkeypatch.setattr(configure_hooks, "FacebookLocations", lambda: FacebookLocations(fake))
-
-    async def scenario() -> Any:
-        ws = await make_ws(tmp_path, ONE_ITEM, answers)
-        executor = ToolExecutor(ws, only={("marketplace", "facebook")})
-        executor.guides_read.add("marketplace")
-        model = FakeModel(steps).bind(executor.tools_for_model(), lambda: executor.done)
-        outcome = await run_agent(executor, model, "system", "opening")
-        return outcome, model, (tmp_path / "config.toml").read_text(encoding="utf-8")
-
-    return _run(scenario)
-
-
-def _save_los_angeles(code: str, name: str) -> List[Any]:
-    return [
-        [
-            (
-                "section_update",
-                {
-                    "section_type": "marketplace",
-                    "name": "facebook",
-                    "values": {"search_city": [code], "city_name": [name], "radius": [40]},
-                    "request": "Search Los Angeles, Texas.",
-                },
-            ),
-            ("save", {"message": f"Searching {name}."}),
-        ],
-        [("finish", {"message": "Done."})],
-    ]
-
-
-def test_los_angeles_tx_is_saved_with_its_code(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The user names the city and state: aimm looks it up and saves Facebook's code."""
-    from ai_marketplace_monitor.configure.tools import Outcome
-
-    outcome, model, written = _converse(
-        tmp_path,
-        monkeypatch,
-        [
-            [("ask_user", {"message": "Where should I search, and how far around it?"})],
-            [("find_city", {"place": "Los Angeles, TX"})],
-            *_save_los_angeles("113623475314526", "Los Angeles Subdivision, Texas"),
-        ],
-        ["Los Angeles, TX, within 40 miles", "yes"],
-        FakeFacebook(),
-    )
-    found = model.results("find_city")[0]
-    assert found["places"][0] == {
-        "place": "Los Angeles Subdivision, Texas",
-        "detail": "City",
-        "facebook": "113623475314526",
-    }
-    assert outcome is Outcome.SAVED
-    marketplace = tomllib.loads(written)["marketplace"]["facebook"]
-    assert marketplace["search_city"] in ("113623475314526", ["113623475314526"]), written
-    assert marketplace["city_name"] in (
-        "Los Angeles Subdivision, Texas",
-        ["Los Angeles Subdivision, Texas"],
-    )
-
-
-def test_a_name_alone_is_confirmed_from_facebooks_places(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A name alone: the chat offers Facebook's places, then looks again with the state."""
-    _outcome, model, written = _converse(
-        tmp_path,
-        monkeypatch,
-        [
-            [("ask_user", {"message": "Where should I search?"})],
-            [("find_city", {"place": "Los Angeles"})],
-            [
-                (
-                    "ask_user",
-                    {
-                        "message": "Do you mean Los Angeles, California, Los Angeles in "
-                        "Coahuila, Mexico, or Los Ángeles, Chile?"
-                    },
-                )
-            ],
-            [("find_city", {"place": "Los Angeles, Texas"})],
-            *_save_los_angeles("113623475314526", "Los Angeles Subdivision, Texas"),
-        ],
-        ["Los Angeles, within 40 miles", "No, the one in Texas", "yes"],
-        FakeFacebook(),
-    )
-    offered = model.results("find_city")[0]["places"]
-    assert [p["place"] for p in offered] == [
-        "Los Angeles (Los Ángeles, Coahuila de Zaragoza, Mexico)",
-        "Los Angeles, California",
-        "Los Ángeles, Chile",
-    ]
-    assert model.results("find_city")[1]["places"][0]["facebook"] == "113623475314526"
-    marketplace = tomllib.loads(written)["marketplace"]["facebook"]
-    assert marketplace["search_city"] in ("113623475314526", ["113623475314526"]), written
 
 
 def test_places_are_labelled_with_their_region() -> None:
@@ -392,13 +262,3 @@ def test_places_are_labelled_with_their_region() -> None:
     assert Place(
         "San Diego, CA 92101", "San Diego, CA · 116 people checked in here", 0, 0
     ).label == ("San Diego, CA 92101")
-
-
-@pytest.mark.skipif(
-    not __import__("os").environ.get("AIMM_LIVE_FACEBOOK"),
-    reason="set AIMM_LIVE_FACEBOOK=1 to ask the real Facebook",
-)
-def test_los_angeles_texas_on_the_real_facebook() -> None:
-    codes = {p.name: p.code for p in FacebookLocations().find("Los Angeles, TX")}
-    assert codes["Los Angeles Subdivision, Texas"] == "113623475314526"
-    assert codes["Los Angeles, La Salle County, Texas"] == "487995858630733"

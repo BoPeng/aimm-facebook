@@ -1,10 +1,15 @@
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor.listing import Listing
+from aimm_core.listing import Listing
 
 from aimm_facebook import FacebookItemConfig, FacebookMarketplace
 from aimm_facebook.pages import _clean_facebook_description
+
+
+def _passes(marketplace: FacebookMarketplace, *args: object, **kwargs: object) -> bool:
+    """Whether a listing passes the filters before the AI (no exclusion reason)."""
+    return marketplace.exclusion_reason(*args, **kwargs) is None  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -40,10 +45,10 @@ def test_keyword_filtering_should_skip_when_description_empty(
     """Test that demonstrates the premature keyword filtering bug.
 
     This test shows that listings are incorrectly rejected during the first
-    check_listing() call when keywords exist in the description but the
+    exclusion_reason() call when keywords exist in the description but the
     description hasn't been fetched yet (description="").
 
-    The bug occurs in the workflow where check_listing() is called twice:
+    The bug occurs in the workflow where exclusion_reason() is called twice:
     1. First call (around line 502): On search results with empty description
     2. Second call (around line 544): After get_listing_details() populates description
 
@@ -80,29 +85,35 @@ def test_keyword_filtering_should_skip_when_description_empty(
     )
 
     # Test the fix: First call should PASS (skipping keyword filtering when description unavailable)
-    # This simulates the first check_listing() call around line 502
-    first_check_result = facebook_marketplace.check_listing(
-        listing_with_empty_description, keyword_item_config, description_available=False
+    # This simulates the first exclusion_reason() call around line 502
+    first_check_result = _passes(
+        facebook_marketplace,
+        listing_with_empty_description,
+        keyword_item_config,
+        description_available=False,
     )
 
     # Test the correct behavior: Second call should PASS and currently DOES
-    # This simulates the second check_listing() call at line 532
-    second_check_result = facebook_marketplace.check_listing(
-        listing_with_populated_description, keyword_item_config, description_available=True
+    # This simulates the second exclusion_reason() call at line 532
+    second_check_result = _passes(
+        facebook_marketplace,
+        listing_with_populated_description,
+        keyword_item_config,
+        description_available=True,
     )
 
     # FAILING TEST: This demonstrates the bug
     # The first check should pass (skip keyword filtering when description is empty)
     # but currently fails because it tries to filter on empty description
     assert first_check_result, (
-        "BUG: First check_listing() call incorrectly rejects listing with empty description. "
+        "BUG: First exclusion_reason() call incorrectly rejects listing with empty description. "
         "Keyword filtering should be skipped when description is empty."
     )
 
     # This should pass (and currently does)
     assert (
         second_check_result
-    ), "Second check_listing() call should pass when description contains keywords"
+    ), "Second exclusion_reason() call should pass when description contains keywords"
 
 
 @pytest.mark.parametrize(
@@ -152,8 +163,8 @@ def test_keyword_filtering_with_populated_description(
         description=listing_data["description"],
     )
 
-    result = facebook_marketplace.check_listing(
-        listing, keyword_item_config, description_available=True
+    result = _passes(
+        facebook_marketplace, listing, keyword_item_config, description_available=True
     )
     assert result == expected_result, f"Keyword filtering {test_description}"
 
@@ -186,8 +197,11 @@ def test_antikeyword_filtering_with_empty_description(
     )
 
     # Should be rejected due to antikeywords in title, even with empty description
-    result = facebook_marketplace.check_listing(
-        listing_with_empty_description, item_config_with_antikeywords, description_available=False
+    result = _passes(
+        facebook_marketplace,
+        listing_with_empty_description,
+        item_config_with_antikeywords,
+        description_available=False,
     )
     assert (
         not result
@@ -246,12 +260,12 @@ def test_title_keywords_apply_before_description_is_read(
         description="",
     )
     assert (
-        facebook_marketplace.check_listing(listing, item_config, description_available=False)
+        _passes(facebook_marketplace, listing, item_config, description_available=False)
         is expected
     )
     # the description does not rescue a title without the keywords
     listing.description = "Bosch gen 4 motor"
-    assert facebook_marketplace.check_listing(listing, item_config) is expected
+    assert _passes(facebook_marketplace, listing, item_config) is expected
 
 
 def test_title_keywords_must_be_strings() -> None:

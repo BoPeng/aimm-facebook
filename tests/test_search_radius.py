@@ -10,11 +10,11 @@ import pytest
 from aimm_facebook import (
     FacebookItemConfig,
     FacebookMarketplace,
-    FacebookMarketplaceConfig,
     nearest_radius,
     radius_from_label,
 )
 from aimm_facebook import marketplace as facebook
+from tests.helpers import marketplace, search
 
 
 def test_the_radius_on_the_location_button_and_in_the_dialog() -> None:
@@ -40,13 +40,11 @@ def _search_urls(monkeypatch: pytest.MonkeyPatch, **config: Any) -> List[str]:
     monkeypatch.setattr(
         facebook, "FacebookSearchResultPage", lambda *a, **k: MagicMock(get_listings=lambda: [])
     )
-    mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
-    mp.configure(FacebookMarketplaceConfig(name="facebook", **config))
-    mp.page = MagicMock()
+    mp = marketplace(**config)
     monkeypatch.setattr(mp, "goto_url", urls.append)
     monkeypatch.setattr(mp, "recover_login", lambda: False)
     monkeypatch.setattr(mp, "set_search_radius", lambda radius: False)
-    list(mp.search(FacebookItemConfig(name="ipad", search_phrases=["ipad"])))
+    search(mp, FacebookItemConfig(name="ipad", search_phrases=["ipad"]))
     return urls
 
 
@@ -71,13 +69,7 @@ def test_a_new_radius_reloads_the_search(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(
         facebook, "FacebookSearchResultPage", lambda *a, **k: MagicMock(get_listings=lambda: [])
     )
-    mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
-    mp.configure(
-        FacebookMarketplaceConfig(
-            name="facebook", search_city=["houston", "dallas"], radius=[10, 10]
-        )
-    )
-    mp.page = MagicMock()
+    mp = marketplace(search_city=["houston", "dallas"], radius=[10, 10])
     monkeypatch.setattr(mp, "goto_url", urls.append)
     monkeypatch.setattr(mp, "recover_login", lambda: False)
     asked: List[int] = []
@@ -88,7 +80,7 @@ def test_a_new_radius_reloads_the_search(monkeypatch: pytest.MonkeyPatch) -> Non
         return len(asked) == 1
 
     monkeypatch.setattr(mp, "set_search_radius", set_radius)
-    list(mp.search(FacebookItemConfig(name="ipad", search_phrases=["ipad"])))
+    search(mp, FacebookItemConfig(name="ipad", search_phrases=["ipad"]))
     assert asked == [10, 10]
     assert [u.split("/marketplace/")[1].split("/")[0] for u in urls] == [
         "houston",
@@ -146,10 +138,7 @@ CHOICES = [f"{n} mile{'s' if n > 1 else ''}" for n in (1, 2, 5, 10, 20, 40, 60, 
 
 
 def _marketplace(page: _FakePage) -> FacebookMarketplace:
-    mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
-    mp.configure(FacebookMarketplaceConfig(name="facebook", search_city=["houston"]))
-    mp.page = page  # type: ignore[assignment]
-    return mp
+    return marketplace(page, search_city=["houston"])
 
 
 def test_the_radius_is_left_alone_when_it_already_matches() -> None:
@@ -200,9 +189,7 @@ def test_a_recovered_login_reapplies_the_radius(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(
         facebook, "FacebookSearchResultPage", lambda *a, **k: MagicMock(get_listings=lambda: [])
     )
-    mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
-    mp.configure(FacebookMarketplaceConfig(name="facebook", search_city=["houston"], radius=[10]))
-    mp.page = MagicMock()
+    mp = marketplace(search_city=["houston"], radius=[10])
     monkeypatch.setattr(mp, "goto_url", urls.append)
     monkeypatch.setattr(mp, "recover_login", lambda: True)
     asked: List[int] = []
@@ -213,7 +200,7 @@ def test_a_recovered_login_reapplies_the_radius(monkeypatch: pytest.MonkeyPatch)
         return len(asked) == 2
 
     monkeypatch.setattr(mp, "set_search_radius", set_radius)
-    list(mp.search(FacebookItemConfig(name="ipad", search_phrases=["ipad"])))
+    search(mp, FacebookItemConfig(name="ipad", search_phrases=["ipad"]))
     assert asked == [10, 10]
     assert urls == ["https://www.facebook.com/marketplace/houston/search?query=ipad"] * 3
 
@@ -221,7 +208,9 @@ def test_a_recovered_login_reapplies_the_radius(monkeypatch: pytest.MonkeyPatch)
 def test_radius_options_can_render_after_the_dropdown_opens(new_context: Any) -> None:
     from aimm_facebook import FacebookLocationDialog
 
-    page = new_context().new_page()
+    context = new_context()
+    context.route("**/*", lambda route: route.abort())  # set_content needs no request
+    page = context.new_page()
     page.set_content(
         """<button aria-label="Location: Houston, Texas, Within 40 mi"
             onclick="document.getElementById('dialog').hidden = false">Location</button>

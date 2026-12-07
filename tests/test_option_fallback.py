@@ -5,11 +5,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from aimm_facebook import (
-    FacebookItemConfig,
-    FacebookMarketplace,
-    FacebookMarketplaceConfig,
-)
+from aimm_facebook import FacebookItemConfig, FacebookMarketplace, FacebookMarketplaceConfig
+from tests.helpers import search
 
 
 def _market(**kwargs: Any) -> FacebookMarketplaceConfig:
@@ -29,19 +26,17 @@ def _search_urls(
     mp.configure(market)
     mp.page = MagicMock()
     mp.page.url = "https://www.facebook.com/marketplace/houston/search"  # not a login page
+    mp.logged_in = lambda: True  # type: ignore[method-assign]
     urls: List[str] = []
     radii = [] if radii is None else radii
-    # ruff targets py39, so no parenthesized context managers
     with (
         patch.object(mp, "goto_url", side_effect=urls.append),
         patch.object(mp, "set_search_radius", side_effect=radii.append),
         patch("aimm_facebook.marketplace.FacebookSearchResultPage") as page_cls,
         patch("aimm_facebook.marketplace.time.sleep"),
-        patch("aimm_facebook.marketplace.counter"),
-        patch("ai_marketplace_monitor.marketplaces.base.counter"),
     ):
         page_cls.return_value.get_listings.return_value = []
-        list(mp.search(item))
+        search(mp, item)
     return urls
 
 

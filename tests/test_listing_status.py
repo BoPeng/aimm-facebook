@@ -1,34 +1,22 @@
 """Listing status from Facebook listing pages."""
 
 import time
-from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
 import pytest
-from ai_marketplace_monitor import evaluations
-from ai_marketplace_monitor.evaluations import (
+from aimm_core.evaluations import (
     AVAILABLE,
     NOTIFIED,
     PENDING,
     SOLD,
     EvaluationRecord,
-    iter_evaluations,
-    record_evaluation,
 )
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.utils import Translator
-from diskcache import Cache  # type: ignore
+from aimm_core.listing import Listing
+from aimm_core.testing import FakeClock, MemoryStore
 
+from aimm_facebook import Translator
 from aimm_facebook import marketplace as fb
-
-
-@pytest.fixture
-def eval_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Cache]:
-    c = Cache(str(tmp_path / "cache"))
-    monkeypatch.setattr(evaluations, "cache", c)
-    yield c
-    c.close()
 
 
 @pytest.mark.parametrize(
@@ -91,29 +79,39 @@ def _page_listing(title: str, price: str) -> Listing:
     )
 
 
-def test_check_status_reads_each_page(eval_cache: Cache, monkeypatch: pytest.MonkeyPatch) -> None:
-    for listing_id in ("1", "2", "3"):
-        record_evaluation(_record(listing_id), local_cache=eval_cache)
+def test_check_status_sets_what_each_page_shows(monkeypatch: pytest.MonkeyPatch) -> None:
     pages = {
         "https://www.facebook.com/marketplace/item/1/": _page_listing("Sold · Bike", "$100"),
         "https://www.facebook.com/marketplace/item/2/": _page_listing("Bike", "$80"),
         # 3: the page cannot be parsed
     }
-    mp = fb.FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
-    mp.page = MagicMock()
+    mp = _status_marketplace(monkeypatch, pages)
     visited: List[str] = []
     monkeypatch.setattr(mp, "goto_url", lambda url: visited.append(url))
-    monkeypatch.setattr(fb, "parse_listing", lambda page, url, *a, **k: pages.get(url))
-    monkeypatch.setattr(mp, "recover_login", lambda: False)
     monkeypatch.setattr(fb.time, "sleep", lambda s: None)
 
     records = [_record(i) for i in ("1", "2", "3")]
     assert mp.check_status(records) == 2
     assert len(visited) == 3
-    saved = {r.id: r for r in iter_evaluations(local_cache=eval_cache)}
-    assert (saved["1"].state, saved["2"].state, saved["3"].state) == (SOLD, AVAILABLE, "unknown")
-    assert (saved["2"].price, saved["2"].previous_price) == ("$100", "")
-    assert saved["1"].checked > 0 and saved["3"].checked == 0
+    # the engine saves what the marketplace set on the records
+    assert [r.state for r in records] == [SOLD, AVAILABLE, "unknown"]
+    assert records[0].checked > 0 and records[2].checked == 0
+    assert [r.price for r in records] == ["$100"] * 3  # the price is the search's
+
+
+def test_check_status_dates_its_checks_by_the_store() -> None:
+    memory = MemoryStore()
+    memory.clock = FakeClock()
+    store = memory.shared
+    mp = fb.FacebookMarketplace("facebook", browser=MagicMock())
+    mp.store = store
+    mp.page = MagicMock()
+    mp.goto_url = lambda url, attempt=0: None  # type: ignore[method-assign]
+    record = _record("1")
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(fb, "parse_listing", lambda *a, **k: _page_listing("Pending · Bike", "$1"))
+        assert mp.check_status([record]) == 1
+    assert (record.state, record.checked) == (PENDING, FakeClock().now)
 
 
 def _status_marketplace(monkeypatch: pytest.MonkeyPatch, pages: Dict[str, Any]) -> Any:
@@ -125,9 +123,7 @@ def _status_marketplace(monkeypatch: pytest.MonkeyPatch, pages: Dict[str, Any]) 
     return mp
 
 
-def test_check_status_paces_every_page_opened(
-    eval_cache: Cache, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_check_status_paces_every_page_opened(monkeypatch: pytest.MonkeyPatch) -> None:
     mp = _status_marketplace(monkeypatch, {})  # no page can be read
     sleeps: List[float] = []
     monkeypatch.setattr(fb.time, "sleep", lambda s: sleeps.append(s))
@@ -135,12 +131,9 @@ def test_check_status_paces_every_page_opened(
     assert sleeps == [fb.STATUS_CHECK_DELAY] * 2
 
 
-def test_check_status_stops_when_the_keyboard_monitor_pauses(
-    eval_cache: Cache, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_check_status_stops_when_aimm_stops(monkeypatch: pytest.MonkeyPatch) -> None:
     mp = _status_marketplace(monkeypatch, {})
-    mp.keyboard_monitor = MagicMock()
-    mp.keyboard_monitor.is_paused.return_value = True
+    mp.stopping.set()
     visited: List[str] = []
     monkeypatch.setattr(mp, "goto_url", lambda url: visited.append(url))
     assert mp.check_status([_record("1")]) == 0

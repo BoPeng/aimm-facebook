@@ -8,14 +8,14 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from ai_marketplace_monitor.config import Config
-from ai_marketplace_monitor.marketplaces.base import (
+from aimm_core.config import Config
+from aimm_core.marketplaces.base import (
     ItemConfig,
     Marketplace,
     MarketplaceConfig,
 )
 
-USER = '[user.me]\npushbullet_token = "x"\n'
+USER = "[user]\n"
 
 
 FACEBOOK = '[marketplace.facebook]\nusername = "u"\npassword = "p"\n'
@@ -116,7 +116,7 @@ class HttpMarketplace(Marketplace):
 
 @pytest.fixture
 def http_type(monkeypatch: pytest.MonkeyPatch) -> None:
-    from ai_marketplace_monitor.marketplaces import supported_marketplaces
+    from aimm_core.marketplaces import supported_marketplaces
 
     monkeypatch.setitem(supported_marketplaces, "http", HttpMarketplace)  # type: ignore[arg-type]
 
@@ -144,23 +144,6 @@ def test_an_item_of_two_sections_of_one_type_still_cannot(tmp_path: Path) -> Non
             + 'username = "u"\npassword = "p"\n'
             + '[item.bike]\nsearch_phrases = "bike"\nsearch_city = { facebook = "austin" }\n',
         )
-
-
-def test_a_config_with_tables_can_be_normalized() -> None:
-    from ai_marketplace_monitor.normalize import expand, normalize
-
-    from tests.normalize_util import parse, system_cfg
-
-    text = (
-        REGION
-        + FACEBOOK
-        + 'search_city = { facebook = "houston", other = "77096" }\n'
-        + '[item.bike]\nsearch_phrases = "bike"\nmarketplace = "facebook"\n'
-        + USER
-    )
-    expanded = expand(parse(text), system_cfg()).config
-    assert expanded["item"]["bike"]["search_city"] == {"facebook": "houston", "other": "77096"}
-    normalize(parse(text), system_cfg())
 
 
 def test_a_region_without_currency_still_has_its_cities(tmp_path: Path) -> None:

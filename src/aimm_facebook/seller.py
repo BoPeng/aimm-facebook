@@ -3,8 +3,9 @@
 import re
 from typing import List
 
-from ai_marketplace_monitor.seller import Seller
-from ai_marketplace_monitor.utils import Translator
+from aimm_core.seller import Seller
+
+from .translation import Translator
 
 # where the seller's account is, for "joined Facebook in 2019"
 PLATFORM = "Facebook"

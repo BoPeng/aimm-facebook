@@ -16,4 +16,4 @@ Facebook keeps asking for a CAPTCHA, or the login never finishes: suggest turnin
 authentication for their Facebook account (Accounts Center, Password and security), so that
 Facebook asks them to confirm the login on their phone; users found that this ends repeated
 CAPTCHAs. aimm saves the session after a login, so a restart does not log in again. In Docker,
-the login is completed in the web UI's browser view (**Open browser**).
+the login is completed in the web UI's **Browser** page.

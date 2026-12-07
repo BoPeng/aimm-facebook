@@ -6,31 +6,12 @@ from dataclasses import asdict
 from logging import Logger
 from typing import TYPE_CHECKING, Any, List, Tuple, cast
 
-from ai_marketplace_monitor.evaluations import (
-    AVAILABLE,
-    PENDING,
-    SOLD,
-)
-from ai_marketplace_monitor.listing import Listing
-from ai_marketplace_monitor.marketplaces.base import (
-    WebPage,
-)
-from ai_marketplace_monitor.seller import (
-    Seller,
-)
-from ai_marketplace_monitor.utils import (
-    Translator,
-    extract_price,
-    hilight,
-)
+from aimm_browser import WebPage
+from aimm_core.evaluations import AVAILABLE, PENDING, SOLD
+from aimm_core.listing import Listing
+from aimm_core.seller import Seller
+from aimm_core.utils import hilight
 from rich.pretty import pretty_repr
-
-if TYPE_CHECKING:
-    from playwright.sync_api import (  # type: ignore
-        ElementHandle,
-        Page,
-    )
-
 
 from .seller import (
     parse_seller_panel,
@@ -38,6 +19,42 @@ from .seller import (
     seller_id_from_url,
     sold_grid_count,
 )
+from .translation import Translator
+
+if TYPE_CHECKING:
+    from playwright.sync_api import ElementHandle, Page
+
+
+def extract_price(price: str) -> str:
+    """The price (or two, e.g. a new and an old one) in a price text: "$1,875 | $2,000"."""
+    if not price or price == "**unspecified**":
+        return price
+
+    # thousands separators written with spaces or non-breaking spaces (French and other
+    # locales, e.g. "1 875 C$"), which the pattern below would split
+    price = re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d)", "", price)
+
+    # leading non-numeric characters are the currency symbol
+    matched = re.match(r"(\D*)\d+", price)
+    currency = matched.group(1).strip() if matched else "$"
+
+    matches = re.findall(currency.replace("$", r"\$") + r"[\d,]+(?:\.\d+)?", price)
+    if matches:
+        return " | ".join(matches[:2])
+    return price
+
+
+class FacebookPage(WebPage):
+    """A Facebook page, read by its labels in the language of the account."""
+
+    def __init__(
+        self: "FacebookPage",
+        page: "Page",
+        translator: Translator | None = None,
+        logger: Logger | None = None,
+    ) -> None:
+        super().__init__(page, logger)
+        self.translator = translator or Translator()
 
 
 def listing_state(title: str, translator: Translator | None = None) -> Tuple[str, str]:
@@ -87,7 +104,7 @@ def _clean_facebook_description(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-class FacebookSearchResultPage(WebPage):
+class FacebookSearchResultPage(FacebookPage):
     def _get_listings_elements_by_children_counts(self: "FacebookSearchResultPage"):
         parent: ElementHandle | None = self.page.locator("img").first.element_handle()
         # look for parent of parent until it has more than 10 children
@@ -252,7 +269,7 @@ _SELLER_PANEL_JS = """// the seller panel: the smallest element around one of th
 }"""
 
 
-class FacebookLocationDialog(WebPage):
+class FacebookLocationDialog(FacebookPage):
     """Marketplace's location dialog ("Change location"): a place and a radius.
 
     Facebook searches with the place and radius saved on the account, which only this dialog
@@ -326,7 +343,7 @@ class FacebookLocationDialog(WebPage):
         self.page.wait_for_timeout(3000)
 
 
-class FacebookItemPage(WebPage):
+class FacebookItemPage(FacebookPage):
     def verify_layout(self: "FacebookItemPage") -> bool:
         return True
 
@@ -921,7 +938,7 @@ _SOLD_GRID_JS = """// the listings grid of the profile: its text, and the first 
 }"""
 
 
-class FacebookSellerProfilePage(WebPage):
+class FacebookSellerProfilePage(FacebookPage):
     """A seller's Marketplace profile, /marketplace/profile/<id>/."""
 
     def _read(self: "FacebookSellerProfilePage") -> dict | None:

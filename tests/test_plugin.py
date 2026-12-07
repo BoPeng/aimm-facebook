@@ -5,20 +5,18 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 import pytest
-from ai_marketplace_monitor.config import load_config_dicts
-from ai_marketplace_monitor.configure.playbooks import BUNDLED_DIR, load_playbook
-from ai_marketplace_monitor.marketplaces import (
+from aimm_browser import BrowserMarketplace, SharedBrowser, browser_view
+from aimm_core.config import load_config_dicts, section_owners
+from aimm_core.marketplaces import (
     ENTRY_POINT_GROUP,
-    default_market_type,
     marketplace_type,
-    plugin_errors,
     supported_marketplaces,
 )
-from ai_marketplace_monitor.marketplaces.base import Marketplace
+from aimm_core.marketplaces.base import Marketplace
 
 import aimm_facebook
 from aimm_facebook import FacebookMarketplace
-from aimm_facebook.webui_hooks import BUILT_IN_REGIONS
+from aimm_facebook.guidance import BUILT_IN_REGIONS
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -26,7 +24,7 @@ else:
     import tomli as tomllib
 
 PACKAGE = Path(aimm_facebook.__file__).parent
-PLAYBOOKS = ["AGENT", "marketplace", "region", "router", "translation"]
+PLAYBOOKS = ["AGENT", "item", "marketplace", "region", "router", "translation"]
 
 
 # ------------------------------------------------------------------ the entry point
@@ -40,14 +38,15 @@ def test_the_entry_point_registers_facebook_marketplace() -> None:
 
 def test_aimm_loads_the_plugin() -> None:
     assert supported_marketplaces["facebook"] is FacebookMarketplace
-    assert "facebook" not in plugin_errors
+    assert "facebook" not in supported_marketplaces.errors
+    assert issubclass(FacebookMarketplace, BrowserMarketplace)
     assert issubclass(FacebookMarketplace, Marketplace)
     assert FacebookMarketplace.market_type == "facebook"  # the entry point's name
 
 
 def test_facebook_is_the_default_marketplace(monkeypatch: pytest.MonkeyPatch) -> None:
     assert FacebookMarketplace.is_default is True
-    assert default_market_type() == "facebook"
+    assert supported_marketplaces.default() == "facebook"
     assert marketplace_type("home", {}) == "facebook"  # a section of any name
 
     class OtherMarketplace(Marketplace):
@@ -55,9 +54,22 @@ def test_facebook_is_the_default_marketplace(monkeypatch: pytest.MonkeyPatch) ->
 
     # with another marketplace installed, a section that names no type is still Facebook's
     monkeypatch.setitem(supported_marketplaces, "other", OtherMarketplace)  # type: ignore[arg-type]
-    assert default_market_type() == "facebook"
+    assert supported_marketplaces.default() == "facebook"
     assert marketplace_type("home", {}) == "facebook"
     assert marketplace_type("other", {}) == "other"
+
+
+def test_the_engine_makes_it_with_a_name_and_a_logger() -> None:
+    """The engine calls cls(name, logger): the logger is not taken for a browser."""
+    logger = object()
+    m = FacebookMarketplace("home", logger)  # type: ignore[arg-type]
+    assert (m.name, m.logger, m.browser, m.own_browser) == ("home", logger, None, False)
+
+
+def test_its_resource_and_page() -> None:
+    assert FacebookMarketplace.resources() == (SharedBrowser,)
+    assert FacebookMarketplace.web_pages() == (browser_view,)
+    assert section_owners()["translation"] == [FacebookMarketplace]
 
 
 # ------------------------------------------------------------------ the built-in sections
@@ -93,9 +105,13 @@ def test_aimm_reads_the_built_in_sections_from_the_plugin() -> None:
 def test_playbook_returns_the_packaged_addendum(name: str) -> None:
     path = PACKAGE / "playbooks" / f"{name}.md"
     assert path.is_file()
-    assert (BUNDLED_DIR / f"{name}.md").is_file()  # it adds to a playbook aimm has
     text = FacebookMarketplace.playbook(name)
-    assert text == path.read_text(encoding="utf-8") and text.strip()
+    assert text.startswith(path.read_text(encoding="utf-8")) and text.strip()
+
+
+def test_the_translation_playbook_lists_the_labels() -> None:
+    text = FacebookMarketplace.playbook("translation")
+    assert '"Collection of Marketplace items"' in text and '"Seller reviews"' in text
 
 
 def test_every_packaged_addendum_is_offered() -> None:
@@ -105,10 +121,3 @@ def test_every_packaged_addendum_is_offered() -> None:
 def test_no_addendum_for_other_playbooks() -> None:
     assert FacebookMarketplace.playbook("notification") == ""
     assert FacebookMarketplace.playbook("no-such-playbook") == ""
-
-
-@pytest.mark.parametrize("name", PLAYBOOKS)
-def test_aimm_appends_the_addendum_to_its_playbook(name: str) -> None:
-    playbook = load_playbook(name)
-    assert ("Facebook Marketplace", FacebookMarketplace.playbook(name)) in playbook.addenda
-    assert "## Facebook Marketplace" in playbook.text()

@@ -3,25 +3,19 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Any, Callable
 
 import pytest
-from ai_marketplace_monitor.listing import Listing
+from aimm_core.listing import Listing
 
 import aimm_facebook.pages as facebook_module
 from aimm_facebook import FacebookSearchResultPage, parse_listing
 
-if TYPE_CHECKING:  # the tests that use it are skipped without pytest-playwright
-    from pytest_playwright.pytest_playwright import CreateContextCallback  # type: ignore
+OpenSaved = Callable[[str], Any]
 
 
-def test_search_page(
-    new_context: CreateContextCallback, filename: str = "search_result_1.html"
-) -> None:
-    local_file_path = Path(__file__).parent / filename
-    page = new_context(java_script_enabled=False).new_page()
-    page.goto(f"file://{local_file_path}")
+def test_search_page(open_saved: OpenSaved, filename: str = "search_result_1.html") -> None:
+    page = open_saved(filename)
 
     for _ in range(10):
         p = FacebookSearchResultPage(page)
@@ -66,17 +60,13 @@ def test_search_page(
     ],
 )
 def test_listing_page(
-    new_context: CreateContextCallback,
+    open_saved: OpenSaved,
     filename: str,
     price: str,
     seller: str,
     location: str,
 ) -> None:
-    local_file_path = Path(__file__).parent / filename
-
-    page = new_context(java_script_enabled=False).new_page()
-    page.goto(f"file://{local_file_path}")
-    page.wait_for_load_state("domcontentloaded")
+    page = open_saved(filename)
     listing = parse_listing(page, "post_url", None)
 
     assert listing is not None, f"Should be able to parse {filename}"
@@ -97,12 +87,10 @@ def test_listing_page(
     ],
 )
 def test_listing_page_seller_panel(
-    new_context: CreateContextCallback, filename: str, seller_id: str, joined_year: int
+    open_saved: OpenSaved, filename: str, seller_id: str, joined_year: int
 ) -> None:
     """The seller's id and the year they joined Facebook, from the "Seller information" panel."""
-    page = new_context(java_script_enabled=False).new_page()
-    page.goto(f"file://{Path(__file__).parent / filename}")
-    page.wait_for_load_state("domcontentloaded")
+    page = open_saved(filename)
     listing = parse_listing(page, "post_url", None)
 
     assert listing is not None
@@ -112,12 +100,10 @@ def test_listing_page_seller_panel(
 
 @pytest.mark.parametrize("filename", ["flex_listing.html", "flex_listing_with_attributes.html"])
 def test_flex_listing_description_follows_the_attribute_rows(
-    new_context: CreateContextCallback, filename: str
+    open_saved: OpenSaved, filename: str
 ) -> None:
     """Attributes after Condition (e.g. "Has Bluetooth: Yes") are not the description."""
-    page = new_context(java_script_enabled=False).new_page()
-    page.goto(f"file://{Path(__file__).parent / filename}")
-    page.wait_for_load_state("domcontentloaded")
+    page = open_saved(filename)
     listing = parse_listing(page, "post_url", None)
 
     assert listing is not None

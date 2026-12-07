@@ -6,14 +6,15 @@ readme = "README.md"
 authors = [{ name = "Bo Peng", email = "ben.bob@gmail.com" }]
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-or-later" }
-keywords = ["ai-marketplace-monitor", "aimm", "facebook-marketplace"]
+keywords = ["aimm-core", "aimm", "facebook-marketplace"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "License :: OSI Approved :: GNU Affero General Public License v3",
   "Programming Language :: Python :: 3",
 ]
 dependencies = [
-  "ai-marketplace-monitor>=1.0.0,<2",
+  "aimm-core>=0.1.0,<1",
+  "aimm-browser>=0.1.0,<1",
   "playwright>=1.41.0",
   "CurrencyConverter>=0.18.0",
   "requests>=2.30.0",
@@ -22,24 +23,36 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/BoPeng/aimm-facebook"
 
-[project.entry-points."ai_marketplace_monitor.marketplaces"]
+[project.entry-points."aimm_core.marketplaces"]
 facebook = "aimm_facebook:FacebookMarketplace"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# the saved pages of the tests hold other people's data: they are never published
+[tool.hatch.build.targets.sdist]
+exclude = ["tests", ".github"]
+
 [dependency-groups]
 dev = [
-    "pytest>=8",
-    "pytest-asyncio>=1.1.0",
-    "pytest-playwright>=0.7.0",
-    "tomli>=2.0.1 ; python_full_version < '3.11'",
+  "pytest>=8",
+  "pytest-asyncio>=1.1.0",
+  "pytest-playwright>=0.7.0",
+  "mypy>=1.10",
+  "types-requests",
+  # the integration test of the configure chat tools (tests/test_configure_tools.py)
+  "aimm-configure",
 ]
 
 [tool.uv.sources]
-# develop against the core in the sibling worktree
-ai-marketplace-monitor = { path = "../aimm-nofb", editable = true }
+# develop against the core and aimm-browser in the sibling checkouts
+aimm-core = { path = "../aimm-core", editable = true }
+aimm-browser = { path = "../aimm-browser", editable = true }
+aimm-configure = { path = "../aimm-configure", editable = true }
+
+[tool.mypy]
+warn_unused_configs = true
 
 [tool.ruff]
 target-version = "py310"
@@ -100,11 +113,11 @@ unfixable = [
 ]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["ai_marketplace_monitor.marketplaces.base.option"]
+extend-immutable-calls = ["aimm_core.marketplaces.base.option"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["aimm_facebook"]
-known-third-party = ["ai_marketplace_monitor"]
+known-third-party = ["aimm_core", "aimm_browser"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
