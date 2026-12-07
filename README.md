@@ -3,21 +3,19 @@
 A Facebook Marketplace plugin for [AI Marketplace Monitor](https://github.com/BoPeng/aimm-core) (aimm).
 
 **This is a personal project, provided for personal use only.** It is not part of AI
-Marketplace Monitor, not released on PyPI, and not endorsed by or affiliated with Meta.
+Marketplace Monitor, and not endorsed by or affiliated with Meta.
 It logs in to Facebook with your own account and searches Facebook Marketplace in a browser
 that aimm controls. Facebook's terms govern your account and what you do with it: you are
 responsible for complying with them.
 
 ## Install
 
-From source:
-
 ```bash
-pip install git+https://github.com/BoPeng/aimm-facebook
+pip install aimm-facebook
 playwright install chromium
 ```
 
-It brings [aimm-browser](https://github.com/unitysvc-labs/aimm-browser), whose shared Chromium
+It brings [aimm-browser](https://github.com/BoPeng/aimm-browser), whose shared Chromium
 it searches in.
 
 ## Set up
@@ -49,7 +47,7 @@ several cities (`search_region = "usa"`) and translations of Facebook's page lab
 (`language = "es"`, with `[translation.<language>]` sections) are built in, and can be added
 to.
 
-With [aimm-configure](https://github.com/unitysvc-labs/aimm-configure) installed, the configure
+With [aimm-configure](https://github.com/BoPeng/aimm-configure) installed, the configure
 chat knows these options and has a tool, `facebook.options_from_url`: paste the URL of a
 Marketplace search you set up on Facebook, and it reads the location code, the search phrase,
 the price range and the filters from it, without opening Facebook.

@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
   "aimm-core>=0.1.0,<1",
-  "aimm-browser>=0.1",
+  "aimm-browser>=0.1.0,<1",
   "playwright>=1.41.0",
   "CurrencyConverter>=0.18.0",
   "requests>=2.30.0",
@@ -29,6 +29,10 @@ facebook = "aimm_facebook:FacebookMarketplace"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# the saved pages of the tests hold other people's data: they are never published
+[tool.hatch.build.targets.sdist]
+exclude = ["tests", ".github"]
 
 [dependency-groups]
 dev = [
