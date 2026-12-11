@@ -226,9 +226,8 @@ def test_listing_details_are_retried_after_the_login(monkeypatch: pytest.MonkeyP
 
 
 @pytest.mark.parametrize("missing", ["FACEBOOK_USERNAME", "FACEBOOK_PASSWORD"])
-def test_a_marketplace_without_credentials_is_rejected(
-    monkeypatch: pytest.MonkeyPatch, missing: str
-) -> None:
+def test_a_marketplace_needs_no_credentials(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
+    """Without them the user logs in by hand, in aimm's browser, when the login is needed."""
     from aimm_core.config import Config
 
     monkeypatch.delenv(missing)
@@ -237,12 +236,63 @@ def test_a_marketplace_without_credentials_is_rejected(
         "item": {"ipad": {"search_phrases": "ipad"}},
         "user": {},
     }
-    with pytest.raises(ValueError, match="searches only while logged in"):
-        Config.from_dicts({}, sections)
-    # a disabled marketplace does not search, and a config being written may be incomplete
-    disabled = {**sections, "marketplace": {"facebook": {"search_city": "x", "enabled": False}}}
-    Config.from_dicts({}, disabled)
-    Config.from_dicts({}, sections, partial=True)
+    Config.from_dicts({}, sections)
+
+
+@pytest.mark.parametrize(
+    "username, password, typed, says",
+    [
+        (None, None, [], "enter your username and password yourself"),
+        ("user@example.com", None, ["user@example.com"], "enter your password yourself"),
+        ("user@example.com", "pw", ["user@example.com", "pw"], "aimm entered your username"),
+    ],
+)
+def test_the_login_enters_what_it_has_and_asks_for_the_rest(
+    monkeypatch: pytest.MonkeyPatch,
+    username: str | None,
+    password: str | None,
+    typed: List[str],
+    says: str,
+) -> None:
+    # the config reads the environment for what is not given (tests/conftest.py sets it)
+    monkeypatch.delenv("FACEBOOK_USERNAME")
+    monkeypatch.delenv("FACEBOOK_PASSWORD")
+    marketplace = _marketplace(FakePage())
+    marketplace.config = FacebookMarketplaceConfig(
+        name="facebook", username=username, password=password
+    )
+    monkeypatch.setattr(marketplace, "create_page", lambda swap_proxy: marketplace.page)
+    monkeypatch.setattr(marketplace, "goto_url", lambda url: None)
+    monkeypatch.setattr(facebook.time, "sleep", lambda seconds: None)
+    submitted: List[str] = []
+
+    class Element:
+        def type(self, text: str, delay: int) -> None:
+            typed_here.append(text)
+
+    typed_here: List[str] = []
+
+    class Keyboard:
+        def press(self, key: str) -> None:
+            submitted.append(key)
+
+    class Button:
+        def is_visible(self) -> bool:
+            return False
+
+    page: Any = marketplace.page
+    page.wait_for_selector = lambda selector: Element()
+    page.keyboard = Keyboard()
+    page.get_by_role = lambda role, name: Button()
+    marketplace.browser = object()  # type: ignore[assignment]
+    logger = Logger()
+    marketplace.logger = logger  # type: ignore[assignment]
+    marketplace.login()
+    assert typed_here == typed
+    # the form is submitted only when aimm has both; the user submits it otherwise
+    assert submitted == (["Enter"] if username and password else [])
+    # and the user is told where to log in, and what is left to them
+    assert says in logger.warnings[0]
 
 
 def test_the_reminder_adds_the_two_factor_tip_once_the_login_takes_long(
