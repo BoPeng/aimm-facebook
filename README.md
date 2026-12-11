@@ -20,8 +20,9 @@ it searches in.
 
 ## Set up
 
-Set `FACEBOOK_USERNAME` and `FACEBOOK_PASSWORD` in the environment, and add a section to
-`~/.aimm/config.toml`:
+Add a section to `~/.aimm/config.toml`. Set `FACEBOOK_USERNAME` and `FACEBOOK_PASSWORD` in the
+environment to have aimm enter them; without them aimm opens its browser at the Facebook login
+and waits for you to log in there (on the web UI's Browser page, or in the window it opened):
 
 ```toml
 [marketplace.facebook]

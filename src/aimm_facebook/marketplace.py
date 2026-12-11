@@ -40,7 +40,7 @@ from urllib.parse import quote, urlparse, urlsplit
 from aimm_browser import BrowserMarketplace, browser_view, search_slot
 from aimm_core.evaluations import EvaluationRecord
 from aimm_core.listing import Listing
-from aimm_core.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
+from aimm_core.marketplaces.base import SearchPage, resolve_option
 from aimm_core.seller import Seller
 from aimm_core.utils import account_file, hilight
 from currency_converter import CurrencyConverter  # type: ignore
@@ -155,18 +155,6 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     ) -> Dict[str, Any]:
         """Every section gets the enabled translations, for its ``language`` to choose from."""
         return {"translations": enabled_translations(owned.get(SECTION))}
-
-    @classmethod
-    def validate_config(cls: Type["FacebookMarketplace"], config: MarketplaceConfig) -> None:
-        """Aimm searches only while logged in: logged-out searches fail unpredictably."""
-        if not getattr(config, "username", None) or not getattr(config, "password", None):
-            raise ValueError(
-                f"Marketplace {hilight(config.name)} needs a Facebook username and "
-                "password: aimm searches only while logged in. Set the FACEBOOK_USERNAME and "
-                "FACEBOOK_PASSWORD environment variables, or set them in "
-                f"[marketplace.{config.name}] of the base config, e.g. "
-                'username = "${FACEBOOK_USERNAME}" and password = "${FACEBOOK_PASSWORD}".'
-            )
 
     # --- guidance for the configure chat and the web UI -------------------------------------
 
@@ -453,10 +441,17 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     def login_hint(self: "FacebookMarketplace") -> str:
         """Where the user finishes logging in: it depends on where aimm runs."""
-        waiting = (
-            "Waiting for you to finish logging in to Facebook: aimm entered your username and "
-            "password, and Facebook may ask for a CAPTCHA or a security code. "
-        )
+        if self.config.username and self.config.password:
+            waiting = (
+                "Waiting for you to finish logging in to Facebook: aimm entered your username "
+                "and password, and Facebook may ask for a CAPTCHA or a security code. "
+            )
+        else:
+            entered = "your password" if self.config.username else "your username and password"
+            waiting = (
+                f"Waiting for you to log in to Facebook: enter {entered} yourself, and finish "
+                "any CAPTCHA or security code Facebook asks for. "
+            )
         view = f"the {browser_view.title} page of aimm's web UI (/{browser_view.path})"
         limit = (
             f"Searches start once you are logged in; aimm waits {LOGIN_WAIT_LIMIT // 60} minutes."
