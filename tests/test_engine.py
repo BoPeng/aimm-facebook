@@ -137,8 +137,11 @@ async def test_a_tenant_searches_facebook_in_the_shared_browser(
     await engine.start()
     await engine.drain()
     assert engine.errors == {}
-    # the login opened the first page, which launched Chromium; one search, two listings
-    assert fake_facebook["used"][:3] == ["login", "start", "launch"]
+    # Chromium was launched once, whether aimm-browser launches it at start or at the first
+    # page (the login), and before anything was searched; one search, two listings
+    used = fake_facebook["used"]
+    assert used.count("launch") == 1 and "login" in used
+    assert used.index("launch") < used.index("search")
     assert (
         fake_facebook["used"].count("search") == 1 and fake_facebook["used"].count("listing") == 2
     )
