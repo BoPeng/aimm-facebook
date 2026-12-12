@@ -20,4 +20,4 @@ it searches in.
 
 ## What it provides
 
-- [Marketplace](marketplaces.md): how to set it up and its options
+- [Marketplace](marketplaces.md): search Facebook Marketplace: setup, and limiting how often it is searched
