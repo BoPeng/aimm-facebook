@@ -69,13 +69,6 @@ def open_saved(new_context: Any) -> Callable[[str], Any]:
 
 
 @pytest.fixture(autouse=True)
-def facebook_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Aimm requires Facebook credentials; test configs read these unless they set their own."""
-    monkeypatch.setenv("FACEBOOK_USERNAME", "test-user@example.com")
-    monkeypatch.setenv("FACEBOOK_PASSWORD", "test-password")
-
-
-@pytest.fixture(autouse=True)
 def facebook_session_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Tests never read or overwrite the user's saved Facebook session."""
     path = tmp_path / "facebook-session.json"

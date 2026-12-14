@@ -138,8 +138,6 @@ async def test_the_configure_chat_runs_options_from_url(
         textwrap.dedent(
             """\
             [marketplace.facebook]
-            username = "${FACEBOOK_USERNAME}"
-            password = "${FACEBOOK_PASSWORD}"
             search_city = "houston"
             """
         ),

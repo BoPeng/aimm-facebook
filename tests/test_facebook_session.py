@@ -1,4 +1,4 @@
-"""Saving the Facebook session, so that a restart does not log in again."""
+"""The Facebook session: searching as a visitor, a login made by hand, and keeping it."""
 
 from __future__ import annotations
 
@@ -28,9 +28,10 @@ LOGIN = "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2F"
 class FakeContext:
     def __init__(self, cookies: List[str]) -> None:
         self.cookie_names = cookies
+        self.value = "1"
 
     def cookies(self, url: str | None = None) -> List[Dict[str, str]]:
-        return [{"name": name, "value": "1"} for name in self.cookie_names]
+        return [{"name": name, "value": self.value} for name in self.cookie_names]
 
     def storage_state(self) -> Dict[str, Any]:
         return {"cookies": self.cookies(), "origins": []}
@@ -69,31 +70,27 @@ class FakeBrowser:
         return Context()
 
 
-def _marketplace(username: str = "user@example.com") -> FacebookMarketplace:
-    marketplace = FacebookMarketplace("facebook", None)
-    marketplace.config = FacebookMarketplaceConfig(
-        name="facebook", username=username, password="test-password"
-    )
+def _marketplace(logger: Any = None) -> FacebookMarketplace:
+    marketplace = FacebookMarketplace("facebook", logger)
+    marketplace.config = FacebookMarketplaceConfig(name="facebook")
     return marketplace
 
 
-def _save(path: Path, username: str = "user@example.com", state: Any = STATE) -> None:
-    path.write_text(json.dumps({"username": username, "storage_state": state}))
+def _save(path: Path, state: Any = STATE) -> None:
+    path.write_text(json.dumps({"storage_state": state}))
 
 
-def test_the_session_is_saved_for_the_account_and_only_the_user_can_read_it(
+def test_the_session_is_saved_and_only_the_user_can_read_it(
     facebook_session_file: Path,
 ) -> None:
     marketplace = _marketplace()
     marketplace.page = FakePage(["c_user", "xs"])  # type: ignore[assignment]
     marketplace.save_session()
     saved = json.loads(facebook_session_file.read_text())
-    assert saved["username"] == "user@example.com"
     assert [c["name"] for c in saved["storage_state"]["cookies"]] == ["c_user", "xs"]
     if os.name == "posix":
         assert stat.S_IMODE(facebook_session_file.stat().st_mode) == 0o600
     assert marketplace.saved_session() == saved["storage_state"]
-    assert _marketplace("another@example.com").saved_session() is None
 
 
 def test_a_session_that_cannot_be_read_is_removed(facebook_session_file: Path) -> None:
@@ -150,73 +147,121 @@ def test_saving_leaves_no_temporary_file(
     assert json.loads(facebook_session_file.read_text())["storage_state"]["cookies"]
 
 
-def _login(
-    monkeypatch: pytest.MonkeyPatch, page: FakePage, logged_in_at_home: bool
-) -> Dict[str, List[str]]:
-    """Log in on ``page``: the pages visited, whether the login form was used, the saves."""
-    marketplace = _marketplace()
-    marketplace.browser = object()  # type: ignore[assignment]
-    calls: Dict[str, List[str]] = {"visited": [], "form": [], "saved": []}
+class Logger:
+    """Collects what is logged."""
 
-    def goto_url(url: str) -> None:
-        calls["visited"].append(url)
-        if url == marketplace.home_url and not logged_in_at_home:
-            page.url = LOGIN
-            page.context.cookie_names = []  # Facebook ends the session
+    def __init__(self) -> None:
+        self.messages: List[str] = []
 
-    class Button:
-        def is_visible(self) -> bool:
-            return False
+    def _log(self, message: str, **kwargs: Any) -> None:
+        self.messages.append(message)
 
-    monkeypatch.setattr(marketplace, "create_page", lambda swap_proxy: page)
-    monkeypatch.setattr(marketplace, "goto_url", goto_url)
-    monkeypatch.setattr(marketplace, "save_session", lambda: calls["saved"].append("saved"))
-    monkeypatch.setattr(marketplace, "wait_for_login", lambda: calls["form"].append("used"))
-    monkeypatch.setattr(facebook.time, "sleep", lambda seconds: None)
-    page.get_by_role = lambda *a, **k: Button()  # type: ignore[attr-defined]
-    page.wait_for_selector = lambda selector: None  # type: ignore[attr-defined]
-    page.keyboard = type("Keyboard", (), {"press": lambda self, key: None})()  # type: ignore[attr-defined]
-    marketplace.login()
-    return calls
+    info = warning = debug = error = _log
 
 
-def test_a_saved_session_that_still_works_skips_the_login(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    page = FakePage(["c_user"])
-    calls = _login(monkeypatch, page, logged_in_at_home=True)
-    assert calls == {"visited": [HOME], "form": [], "saved": ["saved"]}
+def _visit(page: FakePage, logger: Logger | None = None) -> FacebookMarketplace:
+    marketplace = _marketplace(logger)
+    marketplace.page = page  # type: ignore[assignment]
+    return marketplace
 
 
-def test_a_session_facebook_has_ended_logs_in_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    page = FakePage(["c_user"])
-    calls = _login(monkeypatch, page, logged_in_at_home=False)
-    assert calls == {
-        "visited": [HOME, FacebookMarketplace.initial_url],
-        "form": ["used"],
-        "saved": ["saved"],
-    }
-
-
-def test_a_login_form_on_the_home_page_is_not_a_login(monkeypatch: pytest.MonkeyPatch) -> None:
-    page = FakePage(["c_user"])
-    page.login_form = True
-    calls = _login(monkeypatch, page, logged_in_at_home=True)
-    assert calls["form"] == ["used"]
-
-
-def test_without_a_saved_session_aimm_logs_in(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_aimm_opens_its_page_without_logging_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    logger = Logger()
+    marketplace = _marketplace(logger)
     page = FakePage([])
-    calls = _login(monkeypatch, page, logged_in_at_home=True)
-    assert calls["visited"] == [FacebookMarketplace.initial_url]
-    assert calls["form"] == ["used"]
+    monkeypatch.setattr(marketplace, "create_page", lambda swap_proxy: page)
+    assert marketplace._ready() is page
+    assert any("without logging in" in m and "pause aimm" in m for m in logger.messages)
+    assert not hasattr(marketplace, "login")
 
 
-def test_the_session_is_saved_after_the_login(monkeypatch: pytest.MonkeyPatch) -> None:
-    marketplace = _marketplace()
-    marketplace.page = FakePage(["c_user"], url=LOGIN)  # type: ignore[assignment]
+def test_a_saved_session_is_used_for_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    logger = Logger()
+    marketplace = _marketplace(logger)
+    page = FakePage(["c_user"])
+    monkeypatch.setattr(marketplace, "create_page", lambda swap_proxy: page)
+    monkeypatch.setattr(marketplace, "save_session", lambda: pytest.fail("it is saved already"))
+    assert marketplace._ready() is page
+    assert any("saved session" in m for m in logger.messages)
+    marketplace._ready()
+
+
+def test_a_login_made_by_hand_is_saved_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = FakePage([], url="https://www.facebook.com/marketplace/houston/")
+    marketplace = _visit(page)
     saved: List[bool] = []
-    monkeypatch.setattr(marketplace, "wait_for_login", lambda: None)
     monkeypatch.setattr(marketplace, "save_session", lambda: saved.append(True))
-    assert marketplace.recover_login() is True
+    marketplace._ready()
+    assert saved == []  # still a visitor
+    page.context.cookie_names = ["c_user"]  # the user logged in on the browser view
+    marketplace._ready()
+    marketplace._ready()
     assert saved == [True]
+
+
+def test_a_changed_login_is_saved_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = FakePage(["c_user", "xs"], url=HOME)
+    marketplace = _visit(page)
+    marketplace._saved_login = ("1", "1")  # what was saved or loaded
+    saved: List[bool] = []
+    monkeypatch.setattr(marketplace, "save_session", lambda: saved.append(True))
+    marketplace._ready()
+    assert saved == []  # unchanged
+    page.context.value = "2"  # Facebook renewed the session, or another account logged in
+    marketplace._ready()
+    marketplace._ready()
+    assert saved == [True]
+    page.context.cookie_names = []  # logged out: nothing to save
+    marketplace._ready()
+    assert saved == [True]
+
+
+def test_a_login_page_is_logged_with_how_to_log_in() -> None:
+    logger = Logger()
+    marketplace = _visit(FakePage([], url=LOGIN), logger)
+    assert marketplace.warn_if_login_page() is True
+    assert len(logger.messages) == 1
+    assert "pause aimm" in logger.messages[0] and "facebook.com" in logger.messages[0]
+    assert _visit(FakePage([], url=HOME)).warn_if_login_page() is False
+
+
+def test_a_cookie_on_a_login_page_is_not_a_login() -> None:
+    assert not _visit(FakePage(["c_user"], url=LOGIN)).logged_in()
+    assert _visit(FakePage(["c_user"], url=HOME)).logged_in()
+    assert not _visit(FakePage([], url=HOME)).logged_in()
+
+
+def test_the_radius_is_set_only_after_a_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Results:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        def get_listings(self) -> List[Any]:
+            return []
+
+    set_to: List[int] = []
+    page = FakePage([], url=HOME)
+    marketplace = _visit(page)
+    monkeypatch.setattr(marketplace, "goto_url", lambda url: None)
+    monkeypatch.setattr(
+        marketplace, "set_search_radius", lambda radius: set_to.append(radius) or False
+    )
+    monkeypatch.setattr(facebook, "FacebookSearchResultPage", Results)
+    search: Any = type("Search", (), {"url": HOME, "radius": 20})()
+    marketplace._search(search)
+    assert set_to == []  # a visitor has no account to save a radius on
+    page.context.cookie_names = ["c_user"]
+    marketplace._search(search)
+    assert set_to == [20]
+
+
+def test_a_config_with_a_username_or_password_is_refused(tmp_path: Path) -> None:
+    from aimm_core.config import Config
+
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[marketplace.facebook]\nsearch_city = "houston"\nusername = "me"\n'
+        '[user]\n[item.bike]\nsearch_phrases = "bike"\n'
+    )
+    with pytest.raises(Exception, match="username"):
+        Config([path])

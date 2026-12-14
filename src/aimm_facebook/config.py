@@ -3,12 +3,9 @@
 A Facebook section has the options every marketplace shares (MarketItemCommonConfig),
 Facebook's search filters (``condition``, ``date_listed``, ``delivery_method``,
 ``availability``, ``category``, ``sort_by``; see ``options.py``), and, in the marketplace
-section, the Facebook account (``username`` and ``password``, or ``FACEBOOK_USERNAME`` and
-``FACEBOOK_PASSWORD``) and the language of its pages (``language``, one of the
-``[translation.*]`` sections). Its location (``search_city``) is a Facebook location code.
+section, the language of its pages (``language``, one of the ``[translation.*]`` sections). Its location (``search_city``) is a Facebook location code.
 """
 
-import os
 from dataclasses import dataclass
 from typing import ClassVar, Dict, List
 
@@ -167,25 +164,11 @@ class FacebookMarketplaceConfig(
 ):
     """The options of a [marketplace.*] section of Facebook. None of them is required."""
 
-    username: str | None = None
-    password: str | None = None
     # the enabled [translation.*] sections by language: filled in from the config
     # (FacebookMarketplace.section_defaults), not set by users
     translations: Dict[str, Dict[str, str]] | None = None
     # the language of Facebook's pages, one of the translations; English without it
     language: str | None = None
-
-    def handle_username(self: "FacebookMarketplaceConfig") -> None:
-        if self.username is None:
-            self.username = os.environ.get("FACEBOOK_USERNAME")
-        if self.username is not None and not isinstance(self.username, str):
-            raise ValueError(f"Marketplace {self.name} username must be a string.")
-
-    def handle_password(self: "FacebookMarketplaceConfig") -> None:
-        if self.password is None:
-            self.password = os.environ.get("FACEBOOK_PASSWORD")
-        if self.password is not None and not isinstance(self.password, str):
-            raise ValueError(f"Marketplace {self.name} password must be a string.")
 
     def handle_translations(self: "FacebookMarketplaceConfig") -> None:
         if self.translations is None:

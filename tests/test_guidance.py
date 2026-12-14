@@ -15,9 +15,7 @@ def test_the_form_fields_are_options_of_its_sections() -> None:
     # a field the section does not accept would be saved and make the config fail to load
     form = FacebookMarketplace.form_schema()
     keys = [f["key"] for f in form]
-    assert {"username", "password", "search_city", "availability", "category", "sort_by"} <= set(
-        keys
-    )
+    assert {"search_city", "availability", "category", "sort_by"} <= set(keys)
     assert [key for key in keys if key not in _options(FacebookMarketplaceConfig)] == []
     assert all(f.get("secret") for f in form if is_sensitive_key(f["key"]))
     item_keys = [f["key"] for f in FacebookMarketplace.item_form_schema()]
@@ -45,13 +43,13 @@ def test_option_help_is_about_its_options() -> None:
     assert set(help_) <= _options(FacebookMarketplaceConfig)
     assert all(isinstance(v, str) and v for v in help_.values())
     assert "find_location" in help_["search_city"]
-    assert "${FACEBOOK_PASSWORD}" in help_["password"]
 
 
 def test_the_guidance_does_not_change_between_calls() -> None:
     form = FacebookMarketplace.form_schema()
+    first = form[0]["key"]
     form[0]["key"] = "changed"
-    assert FacebookMarketplace.form_schema()[0]["key"] == "username"
+    assert FacebookMarketplace.form_schema()[0]["key"] == first
 
 
 def test_seller_ids_from_urls() -> None:

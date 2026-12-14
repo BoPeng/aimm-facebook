@@ -92,9 +92,11 @@ def fake_facebook(monkeypatch: pytest.MonkeyPatch) -> Iterator[Dict[str, Any]]:
         on_this_thread("start")
         return playwright
 
-    def login(self: FacebookMarketplace) -> None:
-        on_this_thread("login")
-        self.page = self.create_page()
+    create_page = FacebookMarketplace.create_page
+
+    def open_page(self: FacebookMarketplace, *args: Any, **kwargs: Any) -> Any:
+        on_this_thread("open")
+        return create_page(self, *args, **kwargs)
 
     def results(page: Any, translator: Any, logger: Any) -> Any:
         on_this_thread("search")
@@ -113,7 +115,7 @@ def fake_facebook(monkeypatch: pytest.MonkeyPatch) -> Iterator[Dict[str, Any]]:
         return listing
 
     monkeypatch.setattr(SharedBrowser, "_start_playwright", start_playwright)
-    monkeypatch.setattr(FacebookMarketplace, "login", login)
+    monkeypatch.setattr(FacebookMarketplace, "create_page", open_page)
     monkeypatch.setattr(FacebookMarketplace, "logged_in", lambda self: True)
     monkeypatch.setattr(facebook, "FacebookSearchResultPage", results)
     monkeypatch.setattr(facebook, "parse_listing", details)
@@ -140,7 +142,7 @@ async def test_a_tenant_searches_facebook_in_the_shared_browser(
     # Chromium was launched once, whether aimm-browser launches it at start or at the first
     # page (the login), and before anything was searched; one search, two listings
     used = fake_facebook["used"]
-    assert used.count("launch") == 1 and "login" in used
+    assert used.count("launch") == 1 and "open" in used
     assert used.index("launch") < used.index("search")
     assert (
         fake_facebook["used"].count("search") == 1 and fake_facebook["used"].count("listing") == 2
