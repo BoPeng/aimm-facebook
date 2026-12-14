@@ -353,8 +353,8 @@ class FacebookItemPage(FacebookPage):
     def get_price(self: "FacebookItemPage") -> str:
         raise NotImplementedError("get_price is not implemented for this page")
 
-    def get_image_url(self: "FacebookItemPage") -> str:
-        raise NotImplementedError("get_image_url is not implemented for this page")
+    def get_image_urls(self: "FacebookItemPage", title: str) -> List[str]:
+        raise NotImplementedError("get_image_urls is not implemented for this page")
 
     def get_seller(self: "FacebookItemPage") -> str:
         raise NotImplementedError("get_seller is not implemented for this page")
@@ -429,18 +429,20 @@ class FacebookItemPage(FacebookPage):
 
         if self.logger:
             self.logger.info(f"{hilight('[Retrieve]', 'succ')} Parsing {hilight(title)}")
+        image_urls = self.get_image_urls(title)
         res = Listing(
             marketplace="facebook",
             name="",
             id=post_url.split("?")[0].rstrip("/").split("/")[-1],
             title=title,
-            image=self.get_image_url(),
+            image=image_urls[0] if image_urls else "",
             price=extract_price(price),
             post_url=post_url,
             location=self.get_location(),
             condition=self.get_condition(),
             description=description,
             seller=self.get_seller(),
+            images=image_urls,
         )
         res.seller_parsed = True
         seller = self.get_seller_info(res.seller)
@@ -481,16 +483,39 @@ class FacebookRegularItemPage(FacebookItemPage):
                 self.logger.debug(f"{hilight('[Retrieve]', 'fail')} {e}")
             return ""
 
-    def get_image_url(self: "FacebookRegularItemPage") -> str:
+    def get_image_urls(self: "FacebookRegularItemPage", title: str) -> List[str]:
+        """The URLs of the listing's photos, the main one first.
+
+        The photos are the images whose description names the listing ("Product photo of
+        <title>"); other images of the page (the seller's picture, icons, the pictures of the
+        similar listings, which are links to other items) are not. A page where none is found
+        gives its first image, as before.
+        """
         try:
-            image_url = self.page.locator("img").first.get_attribute("src") or ""
-            return image_url
+            wanted = " ".join(title.split())
+            urls: List[str] = []
+            images = self.page.locator("img")
+            for i in range(images.count()):
+                image = images.nth(i)
+                src = image.get_attribute("src") or ""
+                alt = " ".join((image.get_attribute("alt") or "").split())
+                if not src or not wanted or wanted not in alt:
+                    continue
+                # a picture in a link to another item is a similar listing's
+                if image.evaluate("e => !!e.closest('a[href*=\"/marketplace/item/\"]')"):
+                    continue
+                if src not in urls:
+                    urls.append(src)
+            if urls:
+                return urls
+            first = images.first.get_attribute("src") or ""
+            return [first] if first else []
         except KeyboardInterrupt:
             raise
         except Exception as e:
             if self.logger:
                 self.logger.debug(f"{hilight('[Retrieve]', 'fail')} {e}")
-            return ""
+            return []
 
     def get_seller(self: "FacebookRegularItemPage") -> str:
         try:
