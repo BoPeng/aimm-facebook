@@ -79,6 +79,34 @@ def test_listing_page(
 
 
 @pytest.mark.parametrize(
+    "filename,photos,not_a_photo",
+    [
+        # the listing's own photos, not the pictures of the similar listings below it
+        ("regular_listing.html", 1, "475744623_1143454060745096_5707225409082071027_n.jpg"),
+        ("rental_listing.html", 5, "475744623_1143454060745096_5707225409082071027_n.jpg"),
+    ],
+)
+def test_listing_photos(
+    open_saved: OpenSaved, filename: str, photos: int, not_a_photo: str
+) -> None:
+    listing = parse_listing(open_saved(filename), "post_url", None)
+
+    assert listing is not None
+    assert len(listing.images) == photos
+    assert len(set(listing.images)) == photos
+    assert listing.image == listing.images[0]  # the main photo is the first
+    assert not any(not_a_photo in url for url in listing.images)
+
+
+def test_a_page_without_described_photos_gives_its_first_image(open_saved: OpenSaved) -> None:
+    listing = parse_listing(open_saved("flex_listing.html"), "post_url", None)
+
+    assert listing is not None
+    assert listing.image == listing.images[0] == "https://scontent.example.com/photo.jpg"
+    assert len(listing.images) == 1
+
+
+@pytest.mark.parametrize(
     "filename,seller_id,joined_year",
     [
         ("regular_listing.html", "61556688665315", 2024),
