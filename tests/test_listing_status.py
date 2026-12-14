@@ -119,7 +119,7 @@ def _status_marketplace(monkeypatch: pytest.MonkeyPatch, pages: Dict[str, Any]) 
     mp.page = MagicMock()
     monkeypatch.setattr(mp, "goto_url", lambda url: None)
     monkeypatch.setattr(fb, "parse_listing", lambda page, url, *a, **k: pages.get(url))
-    monkeypatch.setattr(mp, "recover_login", lambda: False)
+    monkeypatch.setattr(mp, "warn_if_login_page", lambda: False)
     return mp
 
 

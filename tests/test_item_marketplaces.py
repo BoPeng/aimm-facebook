@@ -31,8 +31,6 @@ class HttpMarketplace(Marketplace):
 MIXED = """
 [marketplace.facebook]
 search_city = "houston"
-username = "u"
-password = "p"
 
 [marketplace.other]
 market_type = "http"

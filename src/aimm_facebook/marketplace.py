@@ -3,13 +3,12 @@
 aimm's engine runs the search one step at a time (search pages, filters, listing details,
 sellers, the AI) and keeps the data in its store. This class turns an item's options into
 Facebook search URLs, and reads Facebook's pages (``pages.py``) in the shared Chromium of
-aimm-browser, logged in with the user's Facebook account (``username`` and ``password``, or
-``FACEBOOK_USERNAME`` and ``FACEBOOK_PASSWORD``).
+aimm-browser. aimm does not log in: it searches as a visitor, which Facebook allows with
+fewer details (see the README). A user who wants better results pauses aimm, logs in by hand in
+the shared browser (the web UI's Browser page), and resumes; the searches use the browser's
+session.
 
-The login is saved (``session_file``), so that a restart does not log in again: Facebook asks
-for a CAPTCHA or to approve each new login. When Facebook asks for one, aimm waits for the user
-to complete it in the browser window, or on the web UI's browser view, for at most
-``LOGIN_WAIT_LIMIT`` seconds.
+The session is saved (``session_file``), so that a restart does not log in again.
 
 Playwright's objects belong to the thread that made them, so every method that opens pages
 runs on the browser's own thread (aimm-browser's ``BrowserMarketplace.in_browser``).
@@ -40,7 +39,7 @@ from urllib.parse import quote, urlparse, urlsplit
 from aimm_browser import BrowserMarketplace, browser_view, search_slot
 from aimm_core.evaluations import EvaluationRecord
 from aimm_core.listing import Listing
-from aimm_core.marketplaces.base import MarketplaceConfig, SearchPage, resolve_option
+from aimm_core.marketplaces.base import SearchPage, resolve_option
 from aimm_core.seller import Seller
 from aimm_core.utils import account_file, hilight
 from currency_converter import CurrencyConverter  # type: ignore
@@ -69,19 +68,8 @@ T = TypeVar("T")
 
 # pages Facebook shows instead of the one asked for, until the user logs in
 LOGIN_PATHS = ("/login", "/checkpoint", "/two_step_verification", "/recover")
-LOGIN_CHECK_EVERY = 5  # seconds
-LOGIN_REMINDER_EVERY = 5 * 60  # seconds
-# how long aimm waits for the user to finish a login before the search fails (and is tried
-# again later)
-LOGIN_WAIT_LIMIT = 30 * 60  # seconds
-# added to the reminders: users found that a login approved on the phone ends repeated CAPTCHAs
-LOGIN_TWO_FACTOR_TIP = (
-    "If Facebook keeps asking for a CAPTCHA, turn on two-factor authentication for your "
-    "Facebook account (Accounts Center, Password and security): Facebook then asks you to "
-    "confirm the login on your phone, which users found ends the repeated CAPTCHAs."
-)
 # the browser state of the last login, so that a restart does not log in again. It is a live
-# session, readable only by the user, like the password in the config.
+# session, readable only by the user.
 SESSION_FILE: "Path | None" = None  # set to keep the session elsewhere (tests)
 
 
@@ -92,10 +80,6 @@ def session_file() -> Path:
 
 # seconds between listing pages when checking their status, as between search results
 STATUS_CHECK_DELAY = 5
-
-
-class NotLoggedInError(RuntimeError):
-    """aimm is not logged in to Facebook, and could not (or may not) log in now."""
 
 
 def _first_or_later(values: Sequence[Any] | None, item_config: FacebookItemConfig) -> Any:
@@ -122,15 +106,12 @@ def _price(value: str, currency: str | None, logger: Logger | None) -> str:
 
 
 class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, FacebookItemConfig]):
-    initial_url = "https://www.facebook.com/login/device-based/regular/login/"
-    home_url = "https://www.facebook.com/"
-
     market_type = "facebook"
     config_class = FacebookMarketplaceConfig
     item_config_class = FacebookItemConfig
     supports_regions = True
     display_name = "Facebook Marketplace"
-    type_description = "Facebook Marketplace (aimm logs in with your Facebook account)"
+    type_description = "Facebook Marketplace (searched logged in, or without a login)"
     # a section that names no market_type is a Facebook marketplace, when several are installed
     is_default = True
     # [translation.*]: Facebook's page labels in other languages
@@ -155,18 +136,6 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     ) -> Dict[str, Any]:
         """Every section gets the enabled translations, for its ``language`` to choose from."""
         return {"translations": enabled_translations(owned.get(SECTION))}
-
-    @classmethod
-    def validate_config(cls: Type["FacebookMarketplace"], config: MarketplaceConfig) -> None:
-        """Aimm searches only while logged in: logged-out searches fail unpredictably."""
-        if not getattr(config, "username", None) or not getattr(config, "password", None):
-            raise ValueError(
-                f"Marketplace {hilight(config.name)} needs a Facebook username and "
-                "password: aimm searches only while logged in. Set the FACEBOOK_USERNAME and "
-                "FACEBOOK_PASSWORD environment variables, or set them in "
-                f"[marketplace.{config.name}] of the base config, e.g. "
-                'username = "${FACEBOOK_USERNAME}" and password = "${FACEBOOK_PASSWORD}".'
-            )
 
     # --- guidance for the configure chat and the web UI -------------------------------------
 
@@ -249,6 +218,8 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     ) -> None:
         super().__init__(name, logger, browser)
         self.translator = Translator()
+        # the login cookies of the session last saved or loaded, to save a changed one (``_ready``)
+        self._saved_login: tuple[str, str] | None = None
 
     @classmethod
     def get_config(cls: Type["FacebookMarketplace"], **kwargs: Any) -> FacebookMarketplaceConfig:
@@ -264,92 +235,8 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
 
     # --- the login --------------------------------------------------------------------------
 
-    def _refuse_login(self: "FacebookMarketplace") -> NotLoggedInError:
-        """A passive marketplace (the configure chat's) never logs in: it says so instead."""
-        return NotLoggedInError(
-            "aimm's browser is not logged in to Facebook: start aimm (aimm run) and finish "
-            "logging in to Facebook first."
-        )
-
-    def login(self: "FacebookMarketplace") -> None:
-        if self.passive:
-            raise self._refuse_login()
-        self.page = self.create_page(swap_proxy=True)
-        if self.resume_session():
-            return
-
-        self.goto_url(self.initial_url)
-        page = self.page
-        if self.logger:
-            self.logger.debug("[Login] Checking for cookie consent pop-up...")
-        try:
-            allow_button_locator = page.get_by_role(
-                "button",
-                name=re.compile(r"Allow all cookies|Allow cookies|Accept All", re.IGNORECASE),
-            )
-            if allow_button_locator.is_visible():
-                allow_button_locator.click()
-                page.wait_for_timeout(2000)
-                if self.logger:
-                    self.logger.debug(
-                        f"""{hilight("[Login]", "succ")} Allow all cookies' button clicked."""
-                    )
-        except Exception as e:
-            if self.logger:
-                self.logger.warning(
-                    f"{hilight('[Login]', 'fail')} Could not handle cookie pop-up (or it was not present): {e!s}"
-                )
-
-        try:
-            if self.config.username:
-                time.sleep(2)
-                selector = page.wait_for_selector('input[name="email"]')
-                if selector is not None:
-                    selector.type(self.config.username, delay=250)
-            if self.config.password:
-                time.sleep(2)
-                selector = page.wait_for_selector('input[name="pass"]')
-                if selector is not None:
-                    selector.type(self.config.password, delay=250)
-            if self.config.username and self.config.password:
-                time.sleep(2)
-                # Facebook removed the <button name="login">: Enter submits the form
-                page.keyboard.press("Enter")
-        except KeyboardInterrupt:
-            raise
-        except Exception as e:
-            if self.logger:
-                self.logger.error(f"""{hilight("[Login]", "fail")} {e}""")
-
-        # Facebook may ask for a CAPTCHA or a code first, which can take a while
-        self.wait_for_login()
-        self.save_session()
-
-    def resume_session(self: "FacebookMarketplace") -> bool:
-        """Whether the session saved by a previous run is still logged in.
-
-        Its ``c_user`` cookie can outlive a session that Facebook has ended, so a page that
-        requires the login tells.
-        """
-        assert self.page is not None
-        if not self.has_login_cookie(self.page.context):
-            return False
-        self.goto_url(self.home_url)
-        if not self.logged_in() or self.page.query_selector('input[name="pass"]') is not None:
-            if self.logger:
-                self.logger.info(
-                    f"""{hilight("[Login]", "info")} The saved Facebook session has ended, logging in again."""
-                )
-            return False
-        if self.logger:
-            self.logger.info(
-                f"""{hilight("[Login]", "succ")} Logged in to Facebook with the saved session."""
-            )
-        self.save_session()  # with the cookies Facebook has renewed
-        return True
-
     def saved_session(self: "FacebookMarketplace") -> "StorageState | None":
-        """The browser state saved by the last login with this account."""
+        """The browser state saved by the last login."""
         try:
             saved = json.loads(session_file().read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -357,16 +244,12 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         except (OSError, ValueError) as e:
             if self.logger:
                 self.logger.warning(
-                    f"""{hilight("[Login]", "fail")} The saved Facebook session {session_file()} cannot be read ({e}), logging in again."""
+                    f"""{hilight("[Login]", "fail")} The saved Facebook session {session_file()} cannot be read ({e}), ignoring it."""
                 )
             self.discard_session()
             return None
-        if (
-            not isinstance(saved, dict)
-            or saved.get("username") != self.config.username
-            or not isinstance(saved.get("storage_state"), dict)
-        ):
-            return None  # another account's: replaced after this login
+        if not isinstance(saved, dict) or not isinstance(saved.get("storage_state"), dict):
+            return None
         return cast("StorageState", saved["storage_state"])
 
     def save_session(self: "FacebookMarketplace") -> None:
@@ -384,7 +267,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
             # a new file of a unique name, created with mode 0600, never one planted there
             fd, tmp = tempfile.mkstemp(dir=session_file().parent, prefix=session_file().name)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"username": self.config.username, "storage_state": state}, f)
+                json.dump({"storage_state": state}, f)
             os.replace(tmp, session_file())  # another aimm never reads half a file
         except Exception as e:
             if tmp is not None:
@@ -403,6 +286,71 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         except OSError:
             pass
 
+    # --- the session ------------------------------------------------------------------------
+    #
+    # aimm never logs in: it searches as a visitor, which Facebook allows with fewer details
+    # (README). A user who wants better results pauses aimm, logs in by hand in the shared
+    # browser, and resumes; the searches use the browser's session, which is saved here so that
+    # a restart does not log in again.
+
+    def visitor_hint(self: "FacebookMarketplace") -> str:
+        """How to log in by hand, for when Facebook asks for a login."""
+        view = f"the {browser_view.title} page of aimm's web UI (/{browser_view.path})"
+        return (
+            "Facebook asked for a login. To log in yourself: pause aimm, open facebook.com on "
+            f"{view} (or in the browser window aimm opened), log in, and resume."
+        )
+
+    def warn_if_login_page(self: "FacebookMarketplace") -> bool:
+        """After a page failed: whether Facebook is asking for a login, which is then logged."""
+        if self.page is None or not self.on_login_page():
+            return False
+        if self.logger:
+            self.logger.warning(f"""{hilight("[Login]", "fail")} {self.visitor_hint()}""")
+        return True
+
+    def _ready(self: "FacebookMarketplace") -> "Page":
+        """The page, ready to search: opened with the saved session, if there is one.
+
+        aimm cannot see the user log in. It looks at the login cookies (Facebook's ``c_user``
+        and ``xs``) whenever it is about to read a page, which is the first thing it does after
+        the user resumes, and saves the session when they differ from the saved ones: a login
+        by hand, another account's, or cookies that Facebook has renewed.
+        """
+        if self.page is None:
+            self.page = self.create_page(swap_proxy=True)
+            self._saved_login = self.login_cookies(self.page.context)
+            if self.logger:
+                if self._saved_login:
+                    self.logger.info(
+                        f"""{hilight("[Login]", "succ")} Logged in to Facebook with the saved session."""
+                    )
+                else:
+                    self.logger.info(
+                        f"""{hilight("[Login]", "info")} Searching Facebook without logging in, which shows fewer """
+                        "listings and no seller details. For better results, pause aimm, open "
+                        f"facebook.com on the {browser_view.title} page of the web UI, log in, and "
+                        "resume."
+                    )
+        elif self.logged_in():
+            login = self.login_cookies(self.page.context)
+            if login != self._saved_login:
+                self.save_session()  # a login by hand, or cookies Facebook has renewed
+                self._saved_login = login
+        assert self.page is not None
+        return self.page
+
+    def login_cookies(
+        self: "FacebookMarketplace", context: "BrowserContext"
+    ) -> tuple[str, str] | None:
+        """The values of the cookies that make a login (the account and the session), if any."""
+        cookies = {
+            c.get("name"): c.get("value") for c in context.cookies("https://www.facebook.com")
+        }
+        if "c_user" not in cookies:
+            return None
+        return (str(cookies["c_user"]), str(cookies.get("xs", "")))
+
     def has_login_cookie(self: "FacebookMarketplace", context: "BrowserContext") -> bool:
         return any(c.get("name") == "c_user" for c in context.cookies("https://www.facebook.com"))
 
@@ -415,79 +363,6 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
     def logged_in(self: "FacebookMarketplace") -> bool:
         assert self.page is not None
         return self.has_login_cookie(self.page.context) and not self.on_login_page()
-
-    def wait_for_login(self: "FacebookMarketplace") -> None:
-        """Wait until the user has finished logging in to Facebook, for LOGIN_WAIT_LIMIT at most.
-
-        Searching with a half-finished login only gets more pages redirected to the login page.
-        Raises NotLoggedInError if the login is not done in time, or aimm stops meanwhile. A
-        passive marketplace does not wait.
-        """
-        if self.logged_in():
-            return
-        if self.passive:
-            raise self._refuse_login()
-        page = self.page
-        assert page is not None
-        if self.logger:
-            self.logger.warning(f"""{hilight("[Login]", "fail")} {self.login_hint()}""")
-        started = reminded = time.monotonic()
-        while not self.logged_in():
-            if self.is_stopping():
-                raise NotLoggedInError("aimm stopped before the Facebook login finished.")
-            if time.monotonic() - started > LOGIN_WAIT_LIMIT:
-                raise NotLoggedInError(
-                    f"The Facebook login did not finish in {LOGIN_WAIT_LIMIT // 60} minutes; "
-                    "aimm tries again at the next search."
-                )
-            page.wait_for_timeout(LOGIN_CHECK_EVERY * 1000)
-            if time.monotonic() - reminded > LOGIN_REMINDER_EVERY:
-                reminded = time.monotonic()
-                # the login is taking long: suggest what helps with repeated CAPTCHAs
-                if self.logger:
-                    self.logger.warning(
-                        f"""{hilight("[Login]", "fail")} {self.login_hint()} {LOGIN_TWO_FACTOR_TIP}"""
-                    )
-        if self.logger:
-            self.logger.info(f"""{hilight("[Login]", "succ")} Logged in to Facebook.""")
-
-    def login_hint(self: "FacebookMarketplace") -> str:
-        """Where the user finishes logging in: it depends on where aimm runs."""
-        waiting = (
-            "Waiting for you to finish logging in to Facebook: aimm entered your username and "
-            "password, and Facebook may ask for a CAPTCHA or a security code. "
-        )
-        view = f"the {browser_view.title} page of aimm's web UI (/{browser_view.path})"
-        limit = (
-            f"Searches start once you are logged in; aimm waits {LOGIN_WAIT_LIMIT // 60} minutes."
-        )
-        if os.environ.get("AIMM_DOCKER") == "1":
-            return f"{waiting}Complete it on {view}. {limit}"
-        return f"{waiting}Complete it in the browser window aimm opened, or on {view}. {limit}"
-
-    def recover_login(self: "FacebookMarketplace") -> bool:
-        """After a page failed: if Facebook logged aimm out, wait for the login; True to retry."""
-        if self.page is None or not self.on_login_page():
-            return False
-        if self.passive:
-            raise self._refuse_login()
-        if self.logger:
-            self.logger.warning(
-                f"""{hilight("[Login]", "fail")} Facebook redirected to its login page."""
-            )
-        self.wait_for_login()
-        self.save_session()
-        return True
-
-    def _ready(self: "FacebookMarketplace") -> "Page":
-        """The page, logged in: log in first if there is no page yet."""
-        if self.page is None:
-            self.login()
-        elif not self.logged_in():
-            self.wait_for_login()
-            self.save_session()
-        assert self.page is not None
-        return self.page
 
     # --- searching --------------------------------------------------------------------------
 
@@ -623,14 +498,15 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         self._ready()
         with search_slot(self.navigation_wait):
             listings = self._search(search)
-            if not listings and self.recover_login():
-                listings = self._search(search)
+            if not listings:
+                self.warn_if_login_page()
             return listings
 
     def _search(self: "FacebookMarketplace", search: SearchPage) -> List[Listing]:
         assert self.page is not None
         self.goto_url(search.url)
-        if search.radius and self.set_search_radius(search.radius):
+        # a visitor has no account to save a radius on: Facebook searches within its default
+        if search.radius and self.logged_in() and self.set_search_radius(search.radius):
             self.goto_url(search.url)  # the results follow a new radius after a reload
         return FacebookSearchResultPage(self.page, self.translator, self.logger).get_listings()
 
@@ -660,10 +536,7 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
         page = self._ready()
         self.goto_url(post_url)
         details = parse_listing(page, post_url, self.translator, self.logger)
-        if details is None and self.recover_login():
-            self.goto_url(post_url)
-            details = parse_listing(page, post_url, self.translator, self.logger)
-        if details is None and self.on_login_page():
+        if details is None and self.warn_if_login_page():
             raise ValueError(f"Facebook showed its login page instead of listing {post_url}.")
         if details is None:
             raise ValueError(
@@ -712,9 +585,8 @@ class FacebookMarketplace(BrowserMarketplace[FacebookMarketplaceConfig, Facebook
             try:
                 self.goto_url(record.url)
                 details = parse_listing(self.page, record.url, self.translator, self.logger)
-                if details is None and self.recover_login():
-                    self.goto_url(record.url)
-                    details = parse_listing(self.page, record.url, self.translator, self.logger)
+                if details is None:
+                    self.warn_if_login_page()
             except KeyboardInterrupt:
                 raise
             except Exception as e:

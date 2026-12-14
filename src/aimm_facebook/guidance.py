@@ -21,9 +21,9 @@ PLAYBOOKS = Path(__file__).parent / "playbooks"
 
 STARTER_CONFIG = """\
 [marketplace.facebook]
-# aimm logs in with the environment variables FACEBOOK_USERNAME and
-# FACEBOOK_PASSWORD, and saves the session so that a restart does not
-# log in again
+# aimm searches Facebook without logging in (about 15 listings per
+# search, no seller details). For better results, pause aimm, log in on
+# the web UI's Browser page, and resume: aimm keeps the session.
 search_city = "houston"
 """
 
@@ -96,14 +96,6 @@ OPTION_HELP: Dict[str, str] = {
         "Facebook: in the unit it shows (miles in the US, km elsewhere); it offers "
         + ", ".join(str(r) for r in RADIUS_CHOICES[:-1])
         + f" and {RADIUS_CHOICES[-1]}; Facebook's default without it"
-    ),
-    "username": (
-        "required, since aimm searches only while logged in to Facebook; only ever "
-        '`"${FACEBOOK_USERNAME}"` (read from FACEBOOK_USERNAME without it). A secret.'
-    ),
-    "password": (
-        "required, since aimm searches only while logged in to Facebook; only ever "
-        '`"${FACEBOOK_PASSWORD}"` (read from FACEBOOK_PASSWORD without it). A secret.'
     ),
     "language": (
         "only if the user's Facebook is not in English: the name of a [translation.*] "
@@ -218,19 +210,6 @@ FILTERS = [
 ]
 
 FORM_SCHEMA: List[Dict[str, Any]] = [
-    _field(
-        "username",
-        "Facebook username (email)",
-        help='Your Facebook login, e.g. "${FACEBOOK_USERNAME}".',
-        secret=True,
-    ),
-    _field(
-        "password",
-        "Facebook password",
-        "password",
-        help='e.g. "${FACEBOOK_PASSWORD}". Leave blank to keep the current password.',
-        secret=True,
-    ),
     _field(
         "language",
         "Language",

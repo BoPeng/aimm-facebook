@@ -1,5 +1,6 @@
-**Facebook Marketplace** (`market_type = "facebook"`): aimm logs in with the user's Facebook
-account and searches in a browser. Name its section `facebook`.
+**Facebook Marketplace** (`market_type = "facebook"`): aimm searches in a browser
+without logging in: a visitor sees fewer listings (about 15 per search), no seller details (so no
+seller filters), and Facebook's default 40-mile radius, unless the user logged in by hand. Name its section `facebook`.
 
 ### Location
 
@@ -39,5 +40,6 @@ an item uses the first, later searches the second.
 ### Login
 
 Logging in to Facebook happens outside this conversation. If the user brings it up, explain that
-aimm reads `FACEBOOK_USERNAME` and `FACEBOOK_PASSWORD` from the environment; `username` and
-`password` may only be set to `${FACEBOOK_USERNAME}` / `${FACEBOOK_PASSWORD}`.
+aimm does not log in: it searches as a visitor. A user who wants better results pauses aimm, logs
+in to Facebook on the web UI's **Browser** page, and resumes; aimm keeps that session. There is
+no username or password option.

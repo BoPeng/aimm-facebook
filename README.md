@@ -4,9 +4,9 @@ A Facebook Marketplace plugin for [AI Marketplace Monitor](https://github.com/Bo
 
 **This is a personal project, provided for personal use only.** It is not part of AI
 Marketplace Monitor, and not endorsed by or affiliated with Meta.
-It logs in to Facebook with your own account and searches Facebook Marketplace in a browser
-that aimm controls. Facebook's terms govern your account and what you do with it: you are
-responsible for complying with them.
+It searches Facebook Marketplace in a browser that aimm controls, without logging in to
+Facebook. If you log in yourself, Facebook's terms govern your account and what you do with
+it: you are responsible for complying with them.
 
 ## Install
 

@@ -18,7 +18,7 @@ from aimm_core.marketplaces.base import (
 USER = "[user]\n"
 
 
-FACEBOOK = '[marketplace.facebook]\nusername = "u"\npassword = "p"\n'
+FACEBOOK = "[marketplace.facebook]\n"
 
 
 def _config(tmp_path: Path, text: str) -> Config:
@@ -141,7 +141,6 @@ def test_an_item_of_two_sections_of_one_type_still_cannot(tmp_path: Path) -> Non
             tmp_path,
             FACEBOOK
             + 'search_city = "houston"\n[marketplace.dallas]\nsearch_city = "dallas"\n'
-            + 'username = "u"\npassword = "p"\n'
             + '[item.bike]\nsearch_phrases = "bike"\nsearch_city = { facebook = "austin" }\n',
         )
 

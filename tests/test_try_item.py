@@ -53,6 +53,7 @@ def test_a_search_keeps_its_radius_until_it_has_read_the_results(
 
     def marketplace(who: str) -> FacebookMarketplace:
         mp = FacebookMarketplace(name="facebook", browser=MagicMock(), logger=None)
+        mp.config = FacebookMarketplaceConfig(name="facebook")
         mp.page = MagicMock()
         mp.logged_in = lambda: True  # type: ignore[method-assign]
 
@@ -65,7 +66,7 @@ def test_a_search_keeps_its_radius_until_it_has_read_the_results(
 
         monkeypatch.setattr(mp, "goto_url", lambda url: loads.append((who, account["radius"])))
         monkeypatch.setattr(mp, "set_search_radius", set_search_radius)
-        monkeypatch.setattr(mp, "recover_login", lambda: False)
+        monkeypatch.setattr(mp, "warn_if_login_page", lambda: False)
         return mp
 
     def search(who: str, radius: int) -> None:

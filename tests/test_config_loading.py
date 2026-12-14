@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-import pytest
 from aimm_core.config import Config, load_config_dicts
 
 from aimm_facebook import FacebookMarketplace, FacebookMarketplaceConfig
@@ -32,20 +31,6 @@ def test_the_starter_config_is_a_working_config(tmp_path: Path) -> None:
     path.write_text(starter + '[user]\n[item.bike]\nsearch_phrases = "bike"\n')
     facebook = Config([path]).marketplace["facebook"]
     assert isinstance(facebook, FacebookMarketplaceConfig)
-    # the credentials come from the environment (conftest sets them)
-    assert (facebook.username, facebook.password) == ("test-user@example.com", "test-password")
-
-
-def test_credentials_can_name_their_variables(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("MY_FB_USER", "me@example.com")
-    path = tmp_path / "config.toml"
-    path.write_text(
-        '[marketplace.facebook]\nsearch_city = "houston"\nusername = "${MY_FB_USER}"\n'
-        '[user]\n[item.bike]\nsearch_phrases = "bike"\n'
-    )
-    assert Config([path]).marketplace["facebook"].username == "me@example.com"  # type: ignore[attr-defined]
 
 
 def test_the_built_in_regions_are_facebook_codes(tmp_path: Path) -> None:

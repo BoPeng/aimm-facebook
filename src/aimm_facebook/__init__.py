@@ -2,7 +2,7 @@
 
 from .config import FacebookItemConfig, FacebookMarketItemCommonConfig, FacebookMarketplaceConfig
 from .location import FacebookLocations, LocationLookupError, Place
-from .marketplace import SESSION_FILE, FacebookMarketplace, NotLoggedInError
+from .marketplace import SESSION_FILE, FacebookMarketplace
 from .options import (
     SORT_BY_PARAM,
     Availability,
@@ -46,7 +46,6 @@ __all__ = [
     "FacebookSearchResultPage",
     "FacebookSellerProfilePage",
     "LocationLookupError",
-    "NotLoggedInError",
     "Place",
     "SortBy",
     "Translator",
